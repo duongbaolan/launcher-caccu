@@ -1,0 +1,6 @@
+{
+  "name": "An Tâm Launcher — Giao diện Người cao tuổi",
+  "description": "Nguyên mẫu tương tác Launcher & ứng dụng tối giản trên máy tính bảng 9.7 inch dành cho người cao tuổi (Zalo, YouTube, Camera, Cài đặt Con Cháu).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

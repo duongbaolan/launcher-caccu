@@ -1,0 +1,215 @@
+import React, { useState } from 'react';
+import {
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import { AccessibleButton } from '../components/AccessibleButton';
+import { BottomSafeBar } from '../components/BottomSafeBar';
+import { SafeImage } from '../components/SafeImage';
+import { GalleryPhoto, SizeMetrics } from '../types';
+
+interface GalleryScreenProps {
+  metrics: SizeMetrics;
+  photos: GalleryPhoto[];
+  onGoHome: (holdMs: number) => void;
+  onGoToCamera: (holdMs: number) => void;
+  onLogAction: (detail: string, holdMs?: number) => void;
+}
+
+export const GalleryScreen: React.FC<GalleryScreenProps> = ({
+  metrics,
+  photos,
+  onGoHome,
+  onGoToCamera,
+  onLogAction,
+}) => {
+  const [index, setIndex] = useState(0);
+  const [zoomPercent, setZoomPercent] = useState(100);
+
+  const safeIndex = Math.min(index, Math.max(0, photos.length - 1));
+  const currentPhoto = photos[safeIndex];
+
+  const handlePrev = (holdMs: number) => {
+    const nextIdx = (safeIndex - 1 + photos.length) % photos.length;
+    setIndex(nextIdx);
+    setZoomPercent(100);
+    onLogAction(`Xem ảnh trước (${nextIdx + 1}/${photos.length})`, holdMs);
+  };
+
+  const handleNext = (holdMs: number) => {
+    const nextIdx = (safeIndex + 1) % photos.length;
+    setIndex(nextIdx);
+    setZoomPercent(100);
+    onLogAction(`Xem ảnh sau (${nextIdx + 1}/${photos.length})`, holdMs);
+  };
+
+  const handleZoomIn = (holdMs: number) => {
+    const nextZoom = Math.min(250, zoomPercent + 50);
+    setZoomPercent(nextZoom);
+    onLogAction(`Phóng to ảnh lên ${nextZoom}%`, holdMs);
+  };
+
+  const handleZoomOut = (holdMs: number) => {
+    const nextZoom = Math.max(100, zoomPercent - 50);
+    setZoomPercent(nextZoom);
+    onLogAction(`Thu nhỏ ảnh về ${nextZoom}%`, holdMs);
+  };
+
+  const handleResetZoom = (holdMs: number) => {
+    setZoomPercent(100);
+    onLogAction('Đưa ảnh về kích thước mặc định 100%', holdMs);
+  };
+
+  const controlTextPx = Math.min(22, Math.max(15, metrics.buttonTextPx - 3));
+  const controlIconPx = Math.min(30, Math.max(22, metrics.buttonIconPx - 6));
+
+  return (
+    <div className="flex-1 w-full h-full bg-slate-950 flex flex-col overflow-hidden">
+      {/* Full-Screen Photo Display with Interactive Zoom Controls (ZERO Delete Button) */}
+      <div className="relative flex-1 min-h-0 bg-black overflow-auto flex items-center justify-center p-3">
+        {currentPhoto ? (
+          <>
+            <div
+              style={{
+                transform: `scale(${zoomPercent / 100})`,
+                transformOrigin: 'center center',
+              }}
+              className="transition-transform duration-200 max-w-full max-h-full flex items-center justify-center"
+            >
+              <SafeImage
+                src={currentPhoto.imageUrl}
+                alt={currentPhoto.title}
+                className="max-w-full max-h-[58vh] object-contain rounded-2xl"
+              />
+            </div>
+
+            {/* Photo Info */}
+            <div className="pointer-events-none absolute top-3 left-3 bg-black/75 border-2 border-white/25 rounded-2xl px-4 py-2 text-white max-w-[60%]">
+              <div
+                style={{ fontSize: `${Math.min(22, metrics.buttonTextPx)}px` }}
+                className="font-extrabold leading-tight"
+              >
+                Ảnh {safeIndex + 1} / {photos.length}: {currentPhoto.title}
+              </div>
+              <div
+                style={{ fontSize: `${metrics.buttonSubPx}px` }}
+                className="font-semibold text-amber-300 mt-0.5"
+              >
+                {currentPhoto.capturedAt} · Đang phóng: {zoomPercent}%
+              </div>
+            </div>
+
+            {/* Zoom Test Controls (Phóng to / Thu nhỏ) */}
+            <div className="absolute top-3 right-3 z-20 flex flex-col gap-2">
+              <AccessibleButton
+                onActivate={handleZoomIn}
+                disabled={zoomPercent >= 250}
+                ariaLabel="Phóng to ảnh"
+                className="rounded-2xl bg-sky-700 text-white font-extrabold px-4 py-2.5 shadow-xl border-2 border-sky-200 flex items-center justify-center gap-2"
+              >
+                <ZoomIn className="w-6 h-6 shrink-0" strokeWidth={2.5} />
+                <span className="text-base sm:text-lg whitespace-nowrap">
+                  Phóng to
+                </span>
+              </AccessibleButton>
+
+              <AccessibleButton
+                onActivate={handleZoomOut}
+                disabled={zoomPercent <= 100}
+                ariaLabel="Thu nhỏ ảnh"
+                className="rounded-2xl bg-slate-800 text-white font-extrabold px-4 py-2.5 shadow-xl border-2 border-slate-300 flex items-center justify-center gap-2"
+              >
+                <ZoomOut className="w-6 h-6 shrink-0" strokeWidth={2.5} />
+                <span className="text-base sm:text-lg whitespace-nowrap">
+                  Thu nhỏ
+                </span>
+              </AccessibleButton>
+
+              {zoomPercent > 100 && (
+                <AccessibleButton
+                  onActivate={handleResetZoom}
+                  ariaLabel="Về cỡ 100%"
+                  className="rounded-2xl bg-amber-600 text-white font-extrabold px-4 py-2 shadow-xl border-2 border-amber-200 flex items-center justify-center gap-2"
+                >
+                  <RotateCcw className="w-5 h-5 shrink-0" strokeWidth={2.5} />
+                  <span className="text-base whitespace-nowrap">100%</span>
+                </AccessibleButton>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="text-white text-2xl font-bold">Chưa có ảnh nào</div>
+        )}
+      </div>
+
+      {/* Unified Bottom Controls: Ảnh trước, Ảnh sau, Chụp tiếp + Fixed Trang chủ (ZERO Delete button) */}
+      <BottomSafeBar
+        metrics={metrics}
+        onGoHome={onGoHome}
+        leftSlot={
+          <div className="flex-1 grid grid-cols-3 gap-2.5">
+            <AccessibleButton
+              onActivate={handlePrev}
+              disabled={photos.length <= 1}
+              style={{ minHeight: `${metrics.navButtonHeightPx}px` }}
+              className="rounded-2xl bg-blue-700 text-white font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1.5 px-2.5 py-2 shadow-lg border-2 border-blue-300 text-center overflow-hidden"
+            >
+              <ChevronLeft
+                style={{ width: controlIconPx, height: controlIconPx }}
+                strokeWidth={2.75}
+                className="shrink-0"
+              />
+              <span
+                style={{ fontSize: `${controlTextPx}px` }}
+                className="leading-tight"
+              >
+                Ảnh trước
+              </span>
+            </AccessibleButton>
+
+            <AccessibleButton
+              onActivate={handleNext}
+              disabled={photos.length <= 1}
+              style={{ minHeight: `${metrics.navButtonHeightPx}px` }}
+              className="rounded-2xl bg-indigo-700 text-white font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1.5 px-2.5 py-2 shadow-lg border-2 border-indigo-300 text-center overflow-hidden"
+            >
+              <span
+                style={{ fontSize: `${controlTextPx}px` }}
+                className="leading-tight"
+              >
+                Ảnh sau
+              </span>
+              <ChevronRight
+                style={{ width: controlIconPx, height: controlIconPx }}
+                strokeWidth={2.75}
+                className="shrink-0"
+              />
+            </AccessibleButton>
+
+            <AccessibleButton
+              onActivate={onGoToCamera}
+              style={{ minHeight: `${metrics.navButtonHeightPx}px` }}
+              className="rounded-2xl bg-emerald-700 text-white font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1.5 px-2.5 py-2 shadow-lg border-2 border-emerald-300 text-center overflow-hidden"
+            >
+              <Camera
+                style={{ width: controlIconPx, height: controlIconPx }}
+                strokeWidth={2.75}
+                className="shrink-0"
+              />
+              <span
+                style={{ fontSize: `${controlTextPx}px` }}
+                className="leading-tight"
+              >
+                Chụp tiếp
+              </span>
+            </AccessibleButton>
+          </div>
+        }
+      />
+    </div>
+  );
+};
