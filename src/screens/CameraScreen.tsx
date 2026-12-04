@@ -3,22 +3,19 @@ import { Camera, CheckCircle2, Image as ImageIcon, RefreshCw, User } from 'lucid
 import { AccessibleButton } from '../components/AccessibleButton';
 import { BottomSafeBar } from '../components/BottomSafeBar';
 import { SafeImage } from '../components/SafeImage';
-import { TopSafeNav } from '../components/TopSafeNav';
 import { ASSET_IMAGES } from '../data/initialData';
 import { SizeMetrics } from '../types';
 
 interface CameraScreenProps {
   metrics: SizeMetrics;
-  photoCount: number;
   onGoHome: (holdMs: number) => void;
-  onCapturePhoto: (isFrontCamera: boolean, holdMs: number) => void;
+  onCapturePhoto: (isFrontCamera: boolean, holdMs: number, edgeSource?: string) => void;
   onOpenGallery: (holdMs: number) => void;
   onLogAction: (detail: string, holdMs?: number) => void;
 }
 
 export const CameraScreen: React.FC<CameraScreenProps> = ({
   metrics,
-  photoCount,
   onGoHome,
   onCapturePhoto,
   onOpenGallery,
@@ -37,7 +34,7 @@ export const CameraScreen: React.FC<CameraScreenProps> = ({
     };
   }, []);
 
-  const handleCapture = (holdMs: number) => {
+  const handleCapture = (holdMs: number, edgeSource?: string) => {
     setIsFlashing(true);
     setJustCaptured(true);
 
@@ -47,7 +44,7 @@ export const CameraScreen: React.FC<CameraScreenProps> = ({
     flashTimerRef.current = window.setTimeout(() => setIsFlashing(false), 180);
     toastTimerRef.current = window.setTimeout(() => setJustCaptured(false), 2000);
 
-    onCapturePhoto(isFrontCamera, holdMs);
+    onCapturePhoto(isFrontCamera, holdMs, edgeSource);
   };
 
   const handleFlipCamera = (holdMs: number) => {
@@ -64,10 +61,8 @@ export const CameraScreen: React.FC<CameraScreenProps> = ({
 
   return (
     <div className="flex-1 w-full h-full bg-slate-950 flex flex-col overflow-hidden">
-      <TopSafeNav title="Chụp ảnh" metrics={metrics} />
-
-      {/* Simulated Live Viewfinder */}
-      <div className="relative flex-1 min-h-0 m-3 rounded-3xl overflow-hidden border-4 border-slate-700 bg-black flex items-center justify-center">
+      {/* Maximized Live Viewfinder */}
+      <div className="relative flex-1 min-h-0 m-2.5 rounded-3xl overflow-hidden border-2 border-slate-700 bg-black flex items-center justify-center">
         {isFrontCamera ? (
           <div className="w-full h-full bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950 flex flex-col items-center justify-center text-white gap-3 p-6">
             <div className="w-36 h-36 rounded-full bg-sky-900/60 border-4 border-sky-300 flex items-center justify-center">
@@ -77,7 +72,7 @@ export const CameraScreen: React.FC<CameraScreenProps> = ({
               style={{ fontSize: `${metrics.buttonTextPx}px` }}
               className="font-extrabold text-sky-200"
             >
-              Camera trước — Ông cười lên nhé!
+              Ông cười lên nhé!
             </div>
           </div>
         ) : (
@@ -88,16 +83,33 @@ export const CameraScreen: React.FC<CameraScreenProps> = ({
           />
         )}
 
-        {/* Viewfinder Focus Frame */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-8 border-2 border-white/35 rounded-2xl"
-        />
+        {/* 3 Icon-Only Translucent 1:3 Rectangular Edge Shutters (Top, Left, Right — excluding Bottom) */}
+        {/* Top Edge Shutter (3:1 horizontal rectangle flush along top edge) */}
+        <AccessibleButton
+          onActivate={(holdMs) => handleCapture(holdMs, 'viền trên')}
+          ariaLabel="Chụp ảnh (nút viền trên)"
+          className="absolute top-0.5 left-1/2 -translate-x-1/2 w-36 h-12 z-10 rounded-md bg-white/15 hover:bg-white/25 border-2 border-white/45 flex items-center justify-center text-white/95 shadow-sm"
+        >
+          <Camera className="w-7 h-7 drop-shadow" strokeWidth={2.5} />
+        </AccessibleButton>
 
-        {/* Camera Mode Label */}
-        <div className="absolute top-3 left-3 bg-black/75 border border-white/30 rounded-xl px-4 py-1.5 text-white font-bold text-sm sm:text-base">
-          {isFrontCamera ? 'Đang dùng: Camera trước' : 'Đang dùng: Camera sau'}
-        </div>
+        {/* Left Edge Shutter (1:3 vertical rectangle flush along left edge) */}
+        <AccessibleButton
+          onActivate={(holdMs) => handleCapture(holdMs, 'viền trái')}
+          ariaLabel="Chụp ảnh (nút viền trái)"
+          className="absolute left-0.5 top-1/2 -translate-y-1/2 w-12 h-36 z-10 rounded-md bg-white/15 hover:bg-white/25 border-2 border-white/45 flex items-center justify-center text-white/95 shadow-sm"
+        >
+          <Camera className="w-7 h-7 drop-shadow" strokeWidth={2.5} />
+        </AccessibleButton>
+
+        {/* Right Edge Shutter (1:3 vertical rectangle flush along right edge) */}
+        <AccessibleButton
+          onActivate={(holdMs) => handleCapture(holdMs, 'viền phải')}
+          ariaLabel="Chụp ảnh (nút viền phải)"
+          className="absolute right-0.5 top-1/2 -translate-y-1/2 w-12 h-36 z-10 rounded-md bg-white/15 hover:bg-white/25 border-2 border-white/45 flex items-center justify-center text-white/95 shadow-sm"
+        >
+          <Camera className="w-7 h-7 drop-shadow" strokeWidth={2.5} />
+        </AccessibleButton>
 
         {/* Shutter Flash */}
         {isFlashing && (
@@ -106,11 +118,11 @@ export const CameraScreen: React.FC<CameraScreenProps> = ({
 
         {/* Capture Success Banner */}
         {justCaptured && (
-          <div className="absolute top-4 right-4 z-30 bg-emerald-700 text-white border-4 border-emerald-200 rounded-2xl px-5 py-3 shadow-2xl flex items-center gap-3">
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 bg-emerald-700 text-white border-4 border-emerald-200 rounded-2xl px-5 py-3 shadow-2xl flex items-center gap-3">
             <CheckCircle2 className="w-8 h-8 text-emerald-200 shrink-0" />
             <span
               style={{ fontSize: `${metrics.buttonTextPx}px` }}
-              className="font-extrabold"
+              className="font-extrabold whitespace-nowrap"
             >
               Đã chụp và lưu ảnh!
             </span>
@@ -118,7 +130,7 @@ export const CameraScreen: React.FC<CameraScreenProps> = ({
         )}
       </div>
 
-      {/* Unified Bottom Navigation: Chuyển camera, Chụp ảnh, Xem ảnh đã chụp + Fixed Trang chủ (ZERO Delete Button) */}
+      {/* Unified Bottom Navigation: Chuyển camera, Chụp ảnh, Xem ảnh + Fixed Trang chủ (ZERO Delete Button) */}
       <BottomSafeBar
         metrics={metrics}
         onGoHome={onGoHome}
@@ -138,12 +150,12 @@ export const CameraScreen: React.FC<CameraScreenProps> = ({
                 style={{ fontSize: `${controlTextPx}px` }}
                 className="leading-tight break-words"
               >
-                Chuyển camera
+                CHUYỂN CAMERA
               </span>
             </AccessibleButton>
 
             <AccessibleButton
-              onActivate={handleCapture}
+              onActivate={(holdMs) => handleCapture(holdMs)}
               ariaLabel="Chụp ảnh"
               style={{ minHeight: `${metrics.navButtonHeightPx}px` }}
               className="rounded-2xl bg-emerald-600 text-white font-extrabold flex flex-col sm:flex-row items-center justify-center gap-1.5 px-2.5 py-2 shadow-xl border-4 border-white text-center overflow-hidden"
@@ -160,7 +172,7 @@ export const CameraScreen: React.FC<CameraScreenProps> = ({
                 style={{ fontSize: `${Math.min(24, controlTextPx + 2)}px` }}
                 className="leading-tight break-words"
               >
-                Chụp ảnh
+                CHỤP ẢNH
               </span>
             </AccessibleButton>
 
@@ -178,7 +190,7 @@ export const CameraScreen: React.FC<CameraScreenProps> = ({
                 style={{ fontSize: `${controlTextPx}px` }}
                 className="leading-tight break-words"
               >
-                Xem ảnh đã chụp ({photoCount})
+                XEM ẢNH
               </span>
             </AccessibleButton>
           </div>

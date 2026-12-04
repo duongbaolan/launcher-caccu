@@ -19,7 +19,7 @@ export const BottomSafeBar: React.FC<BottomSafeBarProps> = ({
   metrics,
   onGoHome,
   leftSlot,
-  homeLabel = 'Trang chủ',
+  homeLabel = 'TRANG CHỦ',
 }) => {
   const safeTextPx = Math.min(24, Math.max(16, metrics.buttonTextPx - 2));
   const safeIconPx = Math.min(34, Math.max(22, metrics.buttonIconPx - 4));

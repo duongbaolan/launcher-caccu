@@ -14,16 +14,19 @@ import {
   SignalZero,
   Wifi,
 } from 'lucide-react';
+import { DEFAULT_WIFI_SSID } from '../data/initialData';
 import { SizeLevel } from '../types';
 
 interface TabletFrameProps {
   children: React.ReactNode;
   timeText: string;
   deviceDisplayName: string;
+  wifiSsid?: string;
   batteryLevel: number;
   isCharging: boolean;
   hasSimSignal: boolean;
   sizeLevel: SizeLevel;
+  pinCode: string;
   cloudSyncToast: string | null;
   onToggleCharging: () => void;
   onToggleSimSignal: () => void;
@@ -39,10 +42,12 @@ export const TabletFrame: React.FC<TabletFrameProps> = ({
   children,
   timeText,
   deviceDisplayName,
+  wifiSsid = DEFAULT_WIFI_SSID,
   batteryLevel,
   isCharging,
   hasSimSignal,
   sizeLevel,
+  pinCode,
   cloudSyncToast,
   onToggleCharging,
   onToggleSimSignal,
@@ -102,7 +107,7 @@ export const TabletFrame: React.FC<TabletFrameProps> = ({
 
               <span className="flex items-center gap-1.5 text-slate-200">
                 <Wifi className="w-4 h-4" />
-                <span>Wi-Fi Tốt</span>
+                <span>{wifiSsid}</span>
               </span>
 
               <span
@@ -215,7 +220,7 @@ export const TabletFrame: React.FC<TabletFrameProps> = ({
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-900/80 hover:bg-sky-800 text-sky-100 border border-sky-600 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Globe className="w-3.5 h-3.5 text-sky-300" />
-            <span>Mở Web Cloud từ xa</span>
+            <span>Cổng hỗ trợ từ xa</span>
           </button>
 
           <button
@@ -224,7 +229,7 @@ export const TabletFrame: React.FC<TabletFrameProps> = ({
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Settings className="w-3.5 h-3.5 text-amber-400" />
-            <span>Mở Cài đặt (PIN 1234)</span>
+            <span>Mở Cài đặt</span>
           </button>
 
           <button

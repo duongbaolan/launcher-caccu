@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Check,
   Image as ImageIcon,
   PhoneCall,
   PhoneIncoming,
@@ -13,6 +14,7 @@ import { SafeImage } from '../components/SafeImage';
 import { TopSafeNav } from '../components/TopSafeNav';
 import {
   Contact,
+  FriendRequest,
   MissedCallState,
   NewPhotoMessageState,
   SizeMetrics,
@@ -22,14 +24,18 @@ interface ZaloScreenProps {
   metrics: SizeMetrics;
   contacts: Contact[];
   showUnknownContacts: boolean;
+  zaloColumns: 2 | 3;
   newPhotoMessage: NewPhotoMessageState;
   missedCall: MissedCallState;
+  friendRequests: FriendRequest[];
+  allowElderlyAcceptFriendRequest: boolean;
   onGoHome: (holdMs: number) => void;
   onViewNewPhoto: (holdMs: number) => void;
   onDismissNewPhoto: (holdMs: number) => void;
-  onInspectMissedCall: (holdMs: number) => void;
   onDismissMissedCall: (holdMs: number) => void;
   onCallContact: (contact: Contact, holdMs: number, fromMissedCall?: boolean) => void;
+  onAcceptFriendRequest: (req: FriendRequest, holdMs: number) => void;
+  onDeclineFriendRequest: (req: FriendRequest, holdMs: number) => void;
   onTestIncomingCall: (holdMs: number) => void;
 }
 
@@ -37,14 +43,18 @@ export const ZaloScreen: React.FC<ZaloScreenProps> = ({
   metrics,
   contacts,
   showUnknownContacts,
+  zaloColumns,
   newPhotoMessage,
   missedCall,
+  friendRequests,
+  allowElderlyAcceptFriendRequest,
   onGoHome,
   onViewNewPhoto,
   onDismissNewPhoto,
-  onInspectMissedCall,
   onDismissMissedCall,
   onCallContact,
+  onAcceptFriendRequest,
+  onDeclineFriendRequest,
   onTestIncomingCall,
 }) => {
   const familyContacts = contacts.filter((c) => !c.isUnknown);
@@ -56,8 +66,18 @@ export const ZaloScreen: React.FC<ZaloScreenProps> = ({
   const hasMissedCallBanner = missedCall.active && Boolean(missedCallContact);
   const hasBanner = newPhotoMessage.active || hasMissedCallBanner;
 
-  const largeAvatarSize = Math.round(metrics.avatarPx * 1.25);
-  const contactNamePx = Math.min(34, Math.max(22, metrics.buttonTextPx + 4));
+  const isThreeCol = zaloColumns === 3;
+  const cardMinHeight = isThreeCol
+    ? Math.max(116, metrics.avatarPx + 24)
+    : Math.max(134, Math.round(metrics.avatarPx * 1.38));
+
+  const contactNamePx = isThreeCol
+    ? Math.min(26, Math.max(18, metrics.buttonTextPx - 2))
+    : Math.min(34, Math.max(22, metrics.buttonTextPx + 4));
+
+  const bannerTitlePx = Math.min(24, Math.max(17, metrics.buttonTextPx));
+  // Uniform button text size across XEM ẢNH, GỌI LẠI, and BỎ QUA
+  const bannerBtnTextPx = Math.min(20, Math.max(15, metrics.buttonTextPx - 2));
 
   return (
     <div className="flex-1 w-full h-full bg-[#F2F4F8] flex flex-col overflow-hidden">
@@ -71,27 +91,26 @@ export const ZaloScreen: React.FC<ZaloScreenProps> = ({
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow border border-emerald-900 whitespace-nowrap"
           >
             <PhoneIncoming className="w-4 h-4" />
-            <span>Test cuộc gọi đến</span>
+            <span>TEST CUỘC GỌI ĐẾN</span>
           </AccessibleButton>
         }
       />
 
       <div className="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-5">
-        {/* TOP NOTIFICATION BANNER: Completely hidden if neither photo message nor family missed call exists */}
+        {/* TOP NOTIFICATION BANNER: 2 columns (Left = New Photo, Right = Missed Call); Equal-sized action buttons */}
         {hasBanner && (
           <section
             aria-label="Thông báo quan trọng"
-            className="grid grid-cols-1 md:grid-cols-2 gap-4 shrink-0"
+            className="grid grid-cols-2 gap-4 shrink-0"
           >
-            {newPhotoMessage.active && (
+            {/* Left Column: New Photo Notification */}
+            {newPhotoMessage.active ? (
               <div
                 style={{ padding: `${metrics.cardPaddingPx}px` }}
-                className={`rounded-3xl bg-amber-100 border-4 border-amber-600 shadow-md flex flex-col justify-between gap-3 ${
-                  !hasMissedCallBanner ? 'md:col-span-2' : ''
-                }`}
+                className="rounded-3xl bg-amber-100 border-4 border-amber-600 shadow-md flex flex-col justify-between gap-3"
               >
-                <div className="flex items-center gap-4">
-                  <div className="w-20 h-16 rounded-xl overflow-hidden border-2 border-amber-700 shrink-0 bg-amber-200">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-20 h-20 rounded-xl overflow-hidden border-2 border-amber-700 shrink-0 bg-amber-200">
                     <SafeImage
                       src={newPhotoMessage.imageUrl}
                       alt="Ảnh mới nhận"
@@ -100,10 +119,10 @@ export const ZaloScreen: React.FC<ZaloScreenProps> = ({
                   </div>
                   <div className="min-w-0">
                     <div
-                      style={{ fontSize: `${metrics.buttonTextPx}px` }}
-                      className="font-extrabold text-slate-950 leading-tight"
+                      style={{ fontSize: `${bannerTitlePx}px` }}
+                      className="font-extrabold text-slate-950 leading-tight break-words"
                     >
-                      Có ảnh mới từ {newPhotoMessage.senderName}
+                      Ảnh mới từ {newPhotoMessage.senderName}
                     </div>
                     <div
                       style={{ fontSize: `${metrics.buttonSubPx}px` }}
@@ -114,24 +133,18 @@ export const ZaloScreen: React.FC<ZaloScreenProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-stretch gap-3">
+                {/* Equal-width, equal-font-size 2-column button grid */}
+                <div className="grid grid-cols-2 gap-2.5">
                   <AccessibleButton
                     onActivate={onViewNewPhoto}
                     style={{
                       minHeight: `${metrics.navButtonHeightPx}px`,
-                      fontSize: `${Math.min(24, metrics.buttonTextPx)}px`,
+                      fontSize: `${bannerBtnTextPx}px`,
                     }}
-                    className="flex-1 rounded-2xl bg-amber-700 text-white font-extrabold flex items-center justify-center gap-2.5 px-4 py-2.5 shadow border-2 border-amber-950 text-center leading-tight"
+                    className="w-full rounded-2xl bg-amber-700 text-white font-extrabold flex items-center justify-center gap-1.5 px-2.5 py-2 shadow border-2 border-amber-950 text-center leading-tight"
                   >
-                    <ImageIcon
-                      style={{
-                        width: Math.min(34, metrics.buttonIconPx),
-                        height: Math.min(34, metrics.buttonIconPx),
-                      }}
-                      strokeWidth={2.5}
-                      className="shrink-0"
-                    />
-                    <span>Xem ảnh mới nhận</span>
+                    <ImageIcon className="w-5 h-5 shrink-0" strokeWidth={2.5} />
+                    <span className="break-words">XEM ẢNH</span>
                   </AccessibleButton>
 
                   <AccessibleButton
@@ -139,163 +152,175 @@ export const ZaloScreen: React.FC<ZaloScreenProps> = ({
                     ariaLabel="Bỏ qua thông báo ảnh mới"
                     style={{
                       minHeight: `${metrics.navButtonHeightPx}px`,
-                      fontSize: `${Math.min(22, Math.max(16, metrics.buttonTextPx - 2))}px`,
+                      fontSize: `${bannerBtnTextPx}px`,
                     }}
-                    className="shrink-0 rounded-2xl bg-slate-700 text-white font-extrabold flex items-center justify-center gap-1.5 px-4 py-2.5 shadow border-2 border-slate-950"
+                    className="w-full rounded-2xl bg-slate-700 text-white font-extrabold flex items-center justify-center gap-1.5 px-2.5 py-2 shadow border-2 border-slate-950 text-center leading-tight"
                   >
                     <X className="w-5 h-5 shrink-0" strokeWidth={2.75} />
-                    <span>Bỏ qua</span>
+                    <span className="break-words">BỎ QUA</span>
                   </AccessibleButton>
                 </div>
               </div>
+            ) : (
+              <div aria-hidden="true" />
             )}
 
-            {hasMissedCallBanner && missedCallContact && (
+            {/* Right Column: Missed Call Notification */}
+            {hasMissedCallBanner && missedCallContact ? (
               <div
                 style={{ padding: `${metrics.cardPaddingPx}px` }}
-                className={`rounded-3xl bg-rose-100 border-4 border-rose-600 shadow-md flex flex-col justify-between gap-3 ${
-                  !newPhotoMessage.active ? 'md:col-span-2' : ''
-                }`}
+                className="rounded-3xl bg-rose-100 border-4 border-rose-600 shadow-md flex flex-col justify-between gap-3"
               >
-                {!missedCall.expanded ? (
-                  /* Step 1: Clicking missed call item ONLY opens details, NEVER calls immediately */
-                  <div className="flex flex-col gap-3 h-full justify-between">
-                    <div className="flex items-center gap-4">
-                      <div className="p-3 rounded-2xl bg-rose-700 text-white shrink-0">
-                        <PhoneMissed
-                          style={{
-                            width: Math.min(34, metrics.buttonIconPx),
-                            height: Math.min(34, metrics.buttonIconPx),
-                          }}
-                          strokeWidth={2.75}
-                        />
-                      </div>
-                      <div>
-                        <div
-                          style={{ fontSize: `${metrics.buttonTextPx}px` }}
-                          className="font-extrabold text-rose-950 leading-tight"
-                        >
-                          Có 1 cuộc gọi nhỡ
-                        </div>
-                        <div
-                          style={{ fontSize: `${metrics.buttonSubPx}px` }}
-                          className="font-semibold text-rose-900 mt-0.5"
-                        >
-                          Bấm Xem cuộc gọi nhỡ để biết ai đã gọi
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-stretch gap-3">
-                      <AccessibleButton
-                        onActivate={onInspectMissedCall}
-                        ariaLabel="Xem thông tin cuộc gọi nhỡ"
-                        style={{
-                          minHeight: `${metrics.navButtonHeightPx}px`,
-                          fontSize: `${Math.min(24, metrics.buttonTextPx)}px`,
-                        }}
-                        className="flex-1 rounded-2xl bg-rose-700 text-white font-extrabold flex items-center justify-center gap-2.5 px-4 py-2.5 shadow border-2 border-rose-950 text-center leading-tight"
-                      >
-                        <PhoneMissed className="w-6 h-6 shrink-0" strokeWidth={2.5} />
-                        <span>Xem cuộc gọi nhỡ</span>
-                      </AccessibleButton>
-
-                      <AccessibleButton
-                        onActivate={onDismissMissedCall}
-                        ariaLabel="Bỏ qua cuộc gọi nhỡ"
-                        style={{
-                          minHeight: `${metrics.navButtonHeightPx}px`,
-                          fontSize: `${Math.min(22, Math.max(16, metrics.buttonTextPx - 2))}px`,
-                        }}
-                        className="shrink-0 rounded-2xl bg-slate-700 text-white font-extrabold flex items-center justify-center gap-1.5 px-4 py-2.5 shadow border-2 border-slate-950"
-                      >
-                        <X className="w-5 h-5 shrink-0" strokeWidth={2.75} />
-                        <span>Bỏ qua</span>
-                      </AccessibleButton>
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-20 h-20 rounded-xl overflow-hidden border-2 border-rose-700 shrink-0 bg-rose-200 relative">
+                    <SafeImage
+                      src={missedCallContact.avatar}
+                      alt={missedCallContact.name}
+                      fallbackBg={missedCallContact.cardColor}
+                      cropZoom={missedCallContact.cropZoom}
+                      cropX={missedCallContact.cropX}
+                      cropY={missedCallContact.cropY}
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute bottom-1 right-1 p-1 rounded-lg bg-rose-700 text-white shadow">
+                      <PhoneMissed className="w-4 h-4" strokeWidth={2.75} />
                     </div>
                   </div>
-                ) : (
-                  /* Step 2: Shows who called; user must tap the contact one more time to call back */
-                  <div className="flex flex-col gap-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-3">
-                        <PhoneMissed className="w-7 h-7 text-rose-700 shrink-0" />
-                        <div>
-                          <div
-                            style={{ fontSize: `${metrics.buttonTextPx}px` }}
-                            className="font-extrabold text-rose-950 leading-tight"
-                          >
-                            {missedCallContact.name} đã gọi nhỡ
-                          </div>
-                          <div
-                            style={{ fontSize: `${metrics.buttonSubPx}px` }}
-                            className="font-semibold text-rose-900"
-                          >
-                            {missedCall.timeLabel} · Bấm vào bên dưới để gọi lại
-                          </div>
-                        </div>
-                      </div>
-
-                      <AccessibleButton
-                        onActivate={onDismissMissedCall}
-                        ariaLabel="Bỏ qua cuộc gọi nhỡ"
-                        className="shrink-0 rounded-xl bg-slate-700 text-white font-bold flex items-center gap-1 px-3 py-2 text-sm border border-slate-950"
-                      >
-                        <X className="w-4 h-4" />
-                        <span>Bỏ qua</span>
-                      </AccessibleButton>
-                    </div>
-
-                    <AccessibleButton
-                      onActivate={(holdMs) =>
-                        onCallContact(missedCallContact, holdMs, true)
-                      }
-                      style={{ backgroundColor: missedCallContact.cardColor }}
-                      className="w-full rounded-2xl p-3 text-white flex items-center justify-between gap-3 shadow-md border-2 border-black/20"
+                  <div className="min-w-0">
+                    <div
+                      style={{ fontSize: `${bannerTitlePx}px` }}
+                      className="font-extrabold text-rose-950 leading-tight break-words"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <SafeImage
-                          src={missedCallContact.avatar}
-                          alt={missedCallContact.name}
-                          fallbackBg="#1E293B"
-                          className="w-16 h-16 rounded-xl object-cover border-2 border-white shrink-0"
-                        />
-                        <div className="text-left min-w-0">
-                          <div
-                            style={{ fontSize: `${Math.min(24, metrics.buttonTextPx)}px` }}
-                            className="font-extrabold leading-tight"
-                          >
-                            Gọi lại {missedCallContact.name}
-                          </div>
-                        </div>
-                      </div>
-                      <PhoneCall
-                        style={{
-                          width: Math.min(32, metrics.buttonIconPx),
-                          height: Math.min(32, metrics.buttonIconPx),
-                        }}
-                        className="shrink-0"
-                      />
-                    </AccessibleButton>
+                      Gọi nhỡ từ {missedCallContact.name}
+                    </div>
+                    <div
+                      style={{ fontSize: `${metrics.buttonSubPx}px` }}
+                      className="font-semibold text-rose-900 mt-0.5"
+                    >
+                      {missedCall.timeLabel}
+                    </div>
                   </div>
-                )}
+                </div>
+
+                {/* Equal-width, equal-font-size 2-column button grid */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <AccessibleButton
+                    onActivate={(holdMs) =>
+                      onCallContact(missedCallContact, holdMs, true)
+                    }
+                    ariaLabel={`Gọi lại cho ${missedCallContact.name}`}
+                    style={{
+                      minHeight: `${metrics.navButtonHeightPx}px`,
+                      fontSize: `${bannerBtnTextPx}px`,
+                    }}
+                    className="w-full rounded-2xl bg-rose-700 text-white font-extrabold flex items-center justify-center gap-1.5 px-2.5 py-2 shadow border-2 border-rose-950 text-center leading-tight"
+                  >
+                    <PhoneCall className="w-5 h-5 shrink-0" strokeWidth={2.5} />
+                    <span className="break-words">GỌI LẠI</span>
+                  </AccessibleButton>
+
+                  <AccessibleButton
+                    onActivate={onDismissMissedCall}
+                    ariaLabel="Bỏ qua cuộc gọi nhỡ"
+                    style={{
+                      minHeight: `${metrics.navButtonHeightPx}px`,
+                      fontSize: `${bannerBtnTextPx}px`,
+                    }}
+                    className="w-full rounded-2xl bg-slate-700 text-white font-extrabold flex items-center justify-center gap-1.5 px-2.5 py-2 shadow border-2 border-slate-950 text-center leading-tight"
+                  >
+                    <X className="w-5 h-5 shrink-0" strokeWidth={2.75} />
+                    <span className="break-words">BỎ QUA</span>
+                  </AccessibleButton>
+                </div>
               </div>
+            ) : (
+              <div aria-hidden="true" />
             )}
           </section>
         )}
 
-        {/* FAMILY CONTACTS LIST: 2-column horizontal cards (Large left avatar + Right full name up to 3 lines, no small video icon) */}
-        <section aria-label="Danh sách con cháu">
+        {/* OPTIONAL FRIEND REQUESTS: Avatar + Full Contact Name + Stacked Vertical CHẤP NHẬN / TỪ CHỐI */}
+        {allowElderlyAcceptFriendRequest && friendRequests.length > 0 && (
+          <section
+            aria-label="Lời mời kết bạn mới"
+            className="flex flex-col gap-3 shrink-0"
+          >
+            {friendRequests.map((req) => (
+              <div
+                key={req.id}
+                style={{ padding: `${metrics.cardPaddingPx}px` }}
+                className="rounded-3xl bg-sky-100 border-4 border-sky-600 shadow-md flex items-center justify-between gap-4"
+              >
+                <div className="flex items-center gap-4 min-w-0 flex-1">
+                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border-4 border-white shadow shrink-0 bg-sky-800">
+                    <SafeImage
+                      src={req.avatar}
+                      alt={req.name}
+                      fallbackBg="#0369A1"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div
+                      style={{ fontSize: `${bannerTitlePx}px` }}
+                      className="font-extrabold text-slate-950 leading-tight break-words"
+                    >
+                      Lời mời kết bạn từ {req.name}
+                    </div>
+                    <div
+                      style={{ fontSize: `${metrics.buttonSubPx}px` }}
+                      className="font-semibold text-sky-950 mt-1 break-words"
+                    >
+                      {req.note} · {req.timeLabel}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Vertical Stack: CHẤP NHẬN & TỪ CHỐI */}
+                <div className="flex flex-col gap-2.5 shrink-0 min-w-[178px]">
+                  <AccessibleButton
+                    onActivate={(holdMs) => onAcceptFriendRequest(req, holdMs)}
+                    style={{
+                      minHeight: `${Math.max(48, metrics.navButtonHeightPx - 8)}px`,
+                      fontSize: `${bannerBtnTextPx}px`,
+                    }}
+                    className="w-full rounded-2xl bg-emerald-700 text-white font-extrabold flex items-center justify-center gap-2 px-5 py-2 shadow border-2 border-emerald-950"
+                  >
+                    <Check className="w-6 h-6 shrink-0" strokeWidth={2.75} />
+                    <span>CHẤP NHẬN</span>
+                  </AccessibleButton>
+
+                  <AccessibleButton
+                    onActivate={(holdMs) => onDeclineFriendRequest(req, holdMs)}
+                    style={{
+                      minHeight: `${Math.max(48, metrics.navButtonHeightPx - 8)}px`,
+                      fontSize: `${bannerBtnTextPx}px`,
+                    }}
+                    className="w-full rounded-2xl bg-slate-700 text-white font-extrabold flex items-center justify-center gap-2 px-5 py-2 shadow border-2 border-slate-950"
+                  >
+                    <X className="w-5 h-5 shrink-0" strokeWidth={2.75} />
+                    <span>TỪ CHỐI</span>
+                  </AccessibleButton>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {/* FAMILY CONTACTS LIST: 2 or 3 columns per row, horizontal cards with 1:1 square avatar left + full name right */}
+        <section aria-label="Danh sách người thân quen">
           <h2
             style={{ fontSize: `${metrics.headingPx}px` }}
             className="font-extrabold text-slate-900 mb-3"
           >
-            Bấm vào thẻ để gọi Video ngay
+            Danh sách người thân quen
           </h2>
 
           <div
             style={{ gap: `${metrics.gridGapPx}px` }}
-            className="grid grid-cols-1 sm:grid-cols-2"
+            className={`grid ${
+              isThreeCol ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'
+            }`}
           >
             {familyContacts.map((contact) => (
               <AccessibleButton
@@ -305,22 +330,20 @@ export const ZaloScreen: React.FC<ZaloScreenProps> = ({
                 style={{
                   backgroundColor: contact.cardColor,
                   color: contact.textColor,
-                  padding: `${metrics.cardPaddingPx}px`,
+                  padding: `${Math.max(10, metrics.cardPaddingPx - 2)}px`,
+                  minHeight: `${cardMinHeight}px`,
                 }}
-                className="w-full rounded-3xl shadow-lg border-4 border-black/15 flex items-center gap-5 text-left"
+                className="w-full rounded-3xl shadow-lg border-4 border-black/15 flex items-stretch gap-3.5 text-left"
               >
-                {/* Left Side: Extra-large Avatar Photo */}
-                <div
-                  style={{
-                    width: `${largeAvatarSize}px`,
-                    height: `${largeAvatarSize}px`,
-                  }}
-                  className="rounded-2xl overflow-hidden border-4 border-white/95 shrink-0 shadow-md"
-                >
+                {/* Left Side: Tall 1:1 Square Avatar Photo */}
+                <div className="h-full aspect-square max-w-[46%] rounded-2xl overflow-hidden border-4 border-white/95 shrink-0 shadow-md self-center">
                   <SafeImage
                     src={contact.avatar}
                     alt={contact.name}
                     fallbackBg="#1E293B"
+                    cropZoom={contact.cropZoom}
+                    cropX={contact.cropX}
+                    cropY={contact.cropY}
                     className="w-full h-full object-cover"
                   />
                 </div>
@@ -355,7 +378,9 @@ export const ZaloScreen: React.FC<ZaloScreenProps> = ({
 
             <div
               style={{ gap: `${metrics.gridGapPx}px` }}
-              className="grid grid-cols-1 sm:grid-cols-2"
+              className={`grid ${
+                isThreeCol ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'
+              }`}
             >
               {unknownContacts.map((contact) => (
                 <AccessibleButton
@@ -365,27 +390,25 @@ export const ZaloScreen: React.FC<ZaloScreenProps> = ({
                   style={{
                     backgroundColor: contact.cardColor,
                     color: contact.textColor,
-                    padding: `${metrics.cardPaddingPx}px`,
+                    padding: `${Math.max(10, metrics.cardPaddingPx - 2)}px`,
+                    minHeight: `${Math.max(104, cardMinHeight - 16)}px`,
                   }}
-                  className="w-full rounded-3xl shadow border-4 border-slate-900/20 flex items-center gap-4 text-left"
+                  className="w-full rounded-3xl shadow border-4 border-slate-900/20 flex items-stretch gap-3.5 text-left"
                 >
-                  <div
-                    style={{
-                      width: `${Math.max(76, Math.round(largeAvatarSize * 0.85))}px`,
-                      height: `${Math.max(76, Math.round(largeAvatarSize * 0.85))}px`,
-                    }}
-                    className="rounded-2xl overflow-hidden border-2 border-white/85 shrink-0"
-                  >
+                  <div className="h-full aspect-square max-w-[44%] rounded-2xl overflow-hidden border-2 border-white/85 shrink-0 self-center">
                     <SafeImage
                       src={contact.avatar}
                       alt={contact.name}
                       fallbackBg="#1E293B"
+                      cropZoom={contact.cropZoom}
+                      cropX={contact.cropX}
+                      cropY={contact.cropY}
                       className="w-full h-full object-cover"
                     />
                   </div>
-                  <div className="flex-1 min-w-0">
+                  <div className="flex-1 min-w-0 flex items-center">
                     <div
-                      style={{ fontSize: `${Math.min(28, contactNamePx - 2)}px` }}
+                      style={{ fontSize: `${Math.min(26, contactNamePx - 2)}px` }}
                       className="font-extrabold leading-snug line-clamp-3 break-words"
                     >
                       {contact.name}

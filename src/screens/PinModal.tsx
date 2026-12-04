@@ -3,12 +3,14 @@ import { Delete, Lock, X } from 'lucide-react';
 
 interface PinModalProps {
   expectedPin?: string;
+  title?: string;
   onSuccess: () => void;
   onCancel: () => void;
 }
 
 export const PinModal: React.FC<PinModalProps> = ({
   expectedPin = '1234',
+  title = 'Cài đặt Giao diện Các cụ',
   onSuccess,
   onCancel,
 }) => {
@@ -25,7 +27,7 @@ export const PinModal: React.FC<PinModalProps> = ({
       if (next === expectedPin) {
         onSuccess();
       } else {
-        setError('Mã PIN chưa đúng. Mã mặc định là 1234.');
+        setError('Mã PIN chưa đúng. Vui lòng nhập lại.');
         window.setTimeout(() => {
           setPin('');
         }, 450);
@@ -42,7 +44,7 @@ export const PinModal: React.FC<PinModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Nhập mã PIN Cài đặt của Con Cháu"
+      aria-label="Nhập mã PIN Cài đặt"
       className="absolute inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
     >
       <div className="w-full max-w-md bg-white rounded-3xl border-2 border-slate-300 shadow-2xl p-6 flex flex-col gap-4">
@@ -52,11 +54,9 @@ export const PinModal: React.FC<PinModalProps> = ({
               <Lock className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-extrabold text-slate-900">
-                Cài đặt của Con Cháu
-              </h2>
+              <h2 className="text-lg font-extrabold text-slate-900">{title}</h2>
               <p className="text-xs font-medium text-slate-500">
-                Nhập mã PIN 4 số (mặc định: 1234)
+                Vui lòng nhập mã PIN 4 số
               </p>
             </div>
           </div>
@@ -109,7 +109,7 @@ export const PinModal: React.FC<PinModalProps> = ({
             onClick={onCancel}
             className="h-14 rounded-2xl bg-slate-200 hover:bg-slate-300 text-sm font-bold text-slate-800 cursor-pointer"
           >
-            Hủy
+            HỦY
           </button>
           <button
             type="button"

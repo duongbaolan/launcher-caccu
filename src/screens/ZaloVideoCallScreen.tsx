@@ -110,7 +110,6 @@ export const ZaloVideoCallScreen: React.FC<ZaloVideoCallScreenProps> = ({
     contact.sampleCaptions[captionIndex] ||
     `${contact.name}: Bố nghe con nói rõ không ạ?`;
 
-  // Constrain button font & icon sizes cleanly so multi-word labels never overflow
   const controlTextPx = Math.min(22, Math.max(15, metrics.buttonTextPx - 3));
   const controlIconPx = Math.min(30, Math.max(22, metrics.buttonIconPx - 6));
 
@@ -122,6 +121,9 @@ export const ZaloVideoCallScreen: React.FC<ZaloVideoCallScreenProps> = ({
           src={contact.avatar}
           alt={contact.name}
           fallbackBg={contact.cardColor}
+          cropZoom={contact.cropZoom}
+          cropX={contact.cropX}
+          cropY={contact.cropY}
           className="w-full h-full object-cover object-center"
         />
 
@@ -141,7 +143,7 @@ export const ZaloVideoCallScreen: React.FC<ZaloVideoCallScreenProps> = ({
           </div>
         </div>
 
-        {/* Self-View PIP (Top-Right) — Vertical Portrait Aspect Ratio matching tablet orientation */}
+        {/* Self-View PIP (Top-Right) — Vertical Portrait Aspect Ratio */}
         <div className="absolute top-3 right-3 w-24 sm:w-28 aspect-[3/4] rounded-2xl overflow-hidden border-4 border-white shadow-2xl bg-slate-900 flex flex-col items-center justify-center">
           {isCameraOff ? (
             <div className="w-full h-full bg-slate-800 flex flex-col items-center justify-center text-white p-2 text-center gap-1.5">
@@ -167,12 +169,12 @@ export const ZaloVideoCallScreen: React.FC<ZaloVideoCallScreenProps> = ({
           )}
         </div>
 
-        {/* Right Side: Two Big Differently Colored Volume Buttons */}
-        <div className="absolute right-3 bottom-20 sm:bottom-24 flex flex-col gap-3 z-20">
+        {/* Right Side: Tall Vertical Stacked Volume Controls with High Transparency */}
+        <div className="absolute right-3 top-40 bottom-4 w-20 sm:w-24 flex flex-col gap-3 z-20">
           <AccessibleButton
             onActivate={(holdMs) => triggerVolumeChange(10, holdMs)}
             ariaLabel="Tăng tiếng"
-            className="rounded-2xl bg-teal-600 text-white px-3.5 py-2.5 shadow-xl border-4 border-teal-200 flex flex-col items-center justify-center gap-1 min-w-[104px]"
+            className="flex-1 rounded-2xl bg-teal-700/40 backdrop-blur-[2px] text-white px-2 py-3 shadow-lg border-2 border-teal-200/75 flex flex-col items-center justify-center gap-1.5"
           >
             <Volume2
               style={{
@@ -182,17 +184,17 @@ export const ZaloVideoCallScreen: React.FC<ZaloVideoCallScreenProps> = ({
               strokeWidth={2.75}
             />
             <span
-              style={{ fontSize: `${Math.min(20, Math.max(15, metrics.buttonSubPx))}px` }}
-              className="font-extrabold leading-tight text-center"
+              style={{ fontSize: `${Math.min(18, Math.max(14, metrics.buttonSubPx))}px` }}
+              className="font-extrabold leading-tight text-center caption-outline"
             >
-              Tăng tiếng
+              TĂNG TIẾNG
             </span>
           </AccessibleButton>
 
           <AccessibleButton
             onActivate={(holdMs) => triggerVolumeChange(-10, holdMs)}
             ariaLabel="Giảm tiếng"
-            className="rounded-2xl bg-amber-600 text-white px-3.5 py-2.5 shadow-xl border-4 border-amber-200 flex flex-col items-center justify-center gap-1 min-w-[104px]"
+            className="flex-1 rounded-2xl bg-amber-700/40 backdrop-blur-[2px] text-white px-2 py-3 shadow-lg border-2 border-amber-200/75 flex flex-col items-center justify-center gap-1.5"
           >
             <Volume1
               style={{
@@ -202,10 +204,10 @@ export const ZaloVideoCallScreen: React.FC<ZaloVideoCallScreenProps> = ({
               strokeWidth={2.75}
             />
             <span
-              style={{ fontSize: `${Math.min(20, Math.max(15, metrics.buttonSubPx))}px` }}
-              className="font-extrabold leading-tight text-center"
+              style={{ fontSize: `${Math.min(18, Math.max(14, metrics.buttonSubPx))}px` }}
+              className="font-extrabold leading-tight text-center caption-outline"
             >
-              Giảm tiếng
+              GIẢM TIẾNG
             </span>
           </AccessibleButton>
         </div>
@@ -215,7 +217,7 @@ export const ZaloVideoCallScreen: React.FC<ZaloVideoCallScreenProps> = ({
           <div
             role="status"
             aria-live="polite"
-            className="absolute right-36 top-1/2 -translate-y-1/2 z-30 bg-black/90 border-4 border-yellow-300 rounded-3xl px-5 py-4 flex flex-col items-center gap-3 shadow-2xl"
+            className="absolute right-28 sm:right-32 top-1/2 -translate-y-1/2 z-30 bg-black/90 border-4 border-yellow-300 rounded-3xl px-5 py-4 flex flex-col items-center gap-3 shadow-2xl"
           >
             <div className="text-yellow-300 font-extrabold text-xl font-mono-tabular">
               {volume}%
@@ -231,7 +233,7 @@ export const ZaloVideoCallScreen: React.FC<ZaloVideoCallScreenProps> = ({
         )}
 
         {/* Bottom Live Caption Area — Completely Transparent Background with High-Contrast Text Outline */}
-        <div className="pointer-events-none absolute bottom-3 left-4 right-32 sm:right-36 z-10 bg-transparent">
+        <div className="pointer-events-none absolute bottom-3 left-4 right-28 sm:right-32 z-10 bg-transparent">
           <p
             style={{ fontSize: `${metrics.captionPx}px` }}
             className="font-extrabold text-yellow-300 leading-snug caption-outline"
@@ -265,7 +267,7 @@ export const ZaloVideoCallScreen: React.FC<ZaloVideoCallScreenProps> = ({
                 style={{ fontSize: `${controlTextPx}px` }}
                 className="leading-tight break-words"
               >
-                Dập máy
+                DẬP MÁY
               </span>
             </AccessibleButton>
 
@@ -284,7 +286,7 @@ export const ZaloVideoCallScreen: React.FC<ZaloVideoCallScreenProps> = ({
                 style={{ fontSize: `${controlTextPx}px` }}
                 className="leading-tight break-words"
               >
-                Xoay camera
+                XOAY CAMERA
               </span>
             </AccessibleButton>
 
@@ -315,7 +317,7 @@ export const ZaloVideoCallScreen: React.FC<ZaloVideoCallScreenProps> = ({
                 style={{ fontSize: `${controlTextPx}px` }}
                 className="leading-tight break-words"
               >
-                {isCameraOff ? 'Bật camera' : 'Tắt camera'}
+                {isCameraOff ? 'BẬT CAMERA' : 'TẮT CAMERA'}
               </span>
             </AccessibleButton>
           </div>
@@ -348,7 +350,7 @@ export const ZaloVideoCallScreen: React.FC<ZaloVideoCallScreenProps> = ({
                 className="rounded-2xl bg-red-600 text-white font-extrabold flex items-center justify-center p-4 shadow-lg border-4 border-red-900"
               >
                 <span style={{ fontSize: `${Math.max(24, metrics.buttonTextPx + 4)}px` }}>
-                  Có
+                  CÓ
                 </span>
               </AccessibleButton>
 
@@ -361,7 +363,7 @@ export const ZaloVideoCallScreen: React.FC<ZaloVideoCallScreenProps> = ({
                 className="rounded-2xl bg-emerald-700 text-white font-extrabold flex items-center justify-center p-4 shadow-lg border-4 border-emerald-950"
               >
                 <span style={{ fontSize: `${Math.max(24, metrics.buttonTextPx + 4)}px` }}>
-                  Không
+                  KHÔNG
                 </span>
               </AccessibleButton>
             </div>

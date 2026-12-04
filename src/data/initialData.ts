@@ -1,5 +1,7 @@
 import {
+  AccuWeatherSlot,
   Contact,
+  FriendRequest,
   GalleryPhoto,
   MissedCallState,
   NewPhotoMessageState,
@@ -8,6 +10,9 @@ import {
   YouTubeTopic,
   YouTubeVideo,
 } from '../types';
+
+export const DEFAULT_LAUNCHER_NAME = 'Giao diện Các cụ';
+export const DEFAULT_WIFI_SSID = '402NK';
 
 export const ASSET_IMAGES = {
   sonMinh: '/src/assets/images/avatar_son_minh_1796303065015.jpg',
@@ -31,7 +36,7 @@ export const SIZE_CONFIGS: Record<SizeLevel, SizeMetrics> = {
     buttonSubPx: 14,
     buttonIconPx: 26,
     captionPx: 20,
-    avatarPx: 68,
+    avatarPx: 76,
     navButtonHeightPx: 54,
     cardPaddingPx: 14,
     gridGapPx: 14,
@@ -48,7 +53,7 @@ export const SIZE_CONFIGS: Record<SizeLevel, SizeMetrics> = {
     buttonSubPx: 15,
     buttonIconPx: 32,
     captionPx: 24,
-    avatarPx: 80,
+    avatarPx: 88,
     navButtonHeightPx: 62,
     cardPaddingPx: 16,
     gridGapPx: 16,
@@ -65,9 +70,9 @@ export const SIZE_CONFIGS: Record<SizeLevel, SizeMetrics> = {
     buttonSubPx: 17,
     buttonIconPx: 38,
     captionPx: 28,
-    avatarPx: 92,
+    avatarPx: 100,
     navButtonHeightPx: 70,
-    cardPaddingPx: 20,
+    cardPaddingPx: 18,
     gridGapPx: 18,
   },
   4: {
@@ -82,9 +87,9 @@ export const SIZE_CONFIGS: Record<SizeLevel, SizeMetrics> = {
     buttonSubPx: 19,
     buttonIconPx: 44,
     captionPx: 32,
-    avatarPx: 104,
+    avatarPx: 112,
     navButtonHeightPx: 78,
-    cardPaddingPx: 22,
+    cardPaddingPx: 20,
     gridGapPx: 20,
   },
   5: {
@@ -99,32 +104,83 @@ export const SIZE_CONFIGS: Record<SizeLevel, SizeMetrics> = {
     buttonSubPx: 21,
     buttonIconPx: 50,
     captionPx: 36,
-    avatarPx: 116,
+    avatarPx: 124,
     navButtonHeightPx: 86,
-    cardPaddingPx: 24,
+    cardPaddingPx: 22,
     gridGapPx: 22,
   },
 };
 
+// 20 High-Contrast Basic Colors: 10 rich/dark (white text) + 10 bright/vivid (dark ink text)
 export const CARD_COLOR_PALETTE = [
+  // 10 Rich / Dark colors
   { name: 'Xanh Dương Đậm', bg: '#0F4C81', text: '#FFFFFF' },
   { name: 'Xanh Ngọc Đậm', bg: '#0F766E', text: '#FFFFFF' },
-  { name: 'Nâu Vàng Ấm', bg: '#92400E', text: '#FFFFFF' },
   { name: 'Tím Mận', bg: '#6D28D9', text: '#FFFFFF' },
+  { name: 'Nâu Vàng Ấm', bg: '#92400E', text: '#FFFFFF' },
   { name: 'Đỏ Đô', bg: '#991B1B', text: '#FFFFFF' },
   { name: 'Xanh Lá Đậm', bg: '#166534', text: '#FFFFFF' },
   { name: 'Chàm Sẫm', bg: '#312E81', text: '#FFFFFF' },
+  { name: 'Hồng Mận', bg: '#9D174D', text: '#FFFFFF' },
+  { name: 'Xanh Cổ Vịt', bg: '#155E75', text: '#FFFFFF' },
+  { name: 'Xám Chì Đậm', bg: '#334155', text: '#FFFFFF' },
+  // 10 Bright / Vivid colors
+  { name: 'Xanh Trời Sáng', bg: '#38BDF8', text: '#0F172A' },
+  { name: 'Xanh Bạc Hà Sáng', bg: '#2DD4BF', text: '#0F172A' },
+  { name: 'Xanh Lá Tươi', bg: '#4ADE80', text: '#0F172A' },
+  { name: 'Vàng Chanh Tươi', bg: '#FACC15', text: '#0F172A' },
+  { name: 'Cam Tươi', bg: '#FB923C', text: '#0F172A' },
+  { name: 'Hồng San Hô Sáng', bg: '#FB7185', text: '#0F172A' },
+  { name: 'Tím Oải Hương Sáng', bg: '#C084FC', text: '#0F172A' },
+  { name: 'Vàng Mơ Sáng', bg: '#FDE047', text: '#0F172A' },
+  { name: 'Xanh Cốm Tươi', bg: '#A3E635', text: '#0F172A' },
+  { name: 'Hồng Phấn Sáng', bg: '#F472B6', text: '#0F172A' },
 ];
+
+export function getContrastTextColor(bgHex: string): string {
+  const match = CARD_COLOR_PALETTE.find(
+    (c) => c.bg.toLowerCase() === bgHex.toLowerCase()
+  );
+  if (match) return match.text;
+  const hex = bgHex.replace('#', '');
+  if (hex.length !== 6) return '#FFFFFF';
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.58 ? '#0F172A' : '#FFFFFF';
+}
+
+export const INITIAL_ACCUWEATHER_FORECAST: {
+  tonight: AccuWeatherSlot;
+  tomorrowMorning: AccuWeatherSlot;
+} = {
+  tonight: {
+    label: 'Tối nay',
+    tempC: 19,
+    condition: 'rain',
+    summary: 'Có mưa rào nhẹ',
+  },
+  tomorrowMorning: {
+    label: 'Sáng mai',
+    tempC: 21,
+    condition: 'cloudy',
+    summary: 'Nhiều mây, trời mát',
+  },
+};
 
 export const INITIAL_CONTACTS: Contact[] = [
   {
     id: 'c-lan',
     name: 'Con gái Lan',
-    relation: 'Con gái út · Hà Nội',
+    relation: '',
     avatar: ASSET_IMAGES.daughterLan,
     cardColor: '#0F766E',
     textColor: '#FFFFFF',
     isUnknown: false,
+    cropZoom: 1,
+    cropX: 50,
+    cropY: 35,
     sampleCaptions: [
       'Bố ơi! Hôm nay bố ăn sáng chưa? Con Lan đây ạ!',
       'Trời ngoài này hơi se lạnh, bố nhớ mặc thêm áo len nha bố.',
@@ -135,11 +191,14 @@ export const INITIAL_CONTACTS: Contact[] = [
   {
     id: 'c-minh',
     name: 'Con trai Minh',
-    relation: 'Con trai cả · TP.HCM',
+    relation: '',
     avatar: ASSET_IMAGES.sonMinh,
     cardColor: '#0F4C81',
     textColor: '#FFFFFF',
     isUnknown: false,
+    cropZoom: 1,
+    cropX: 50,
+    cropY: 35,
     sampleCaptions: [
       'Con chào bố ạ! Dạo này chân bố còn nhức khi trở trời không bố?',
       'Cuối tuần này cả nhà con bay ra thăm bố với các cháu đấy!',
@@ -150,11 +209,14 @@ export const INITIAL_CONTACTS: Contact[] = [
   {
     id: 'c-bo',
     name: 'Cháu nội Bo',
-    relation: 'Cháu trai · Sinh viên',
+    relation: '',
     avatar: ASSET_IMAGES.grandsonBo,
     cardColor: '#6D28D9',
     textColor: '#FFFFFF',
     isUnknown: false,
+    cropZoom: 1,
+    cropX: 50,
+    cropY: 35,
     sampleCaptions: [
       'Ông nội ơi! Cháu Bo mới thi xong môn cuối rồi ông ạ!',
       'Chủ nhật này cháu sang dọn vườn và uống trà với ông nhé!',
@@ -164,11 +226,14 @@ export const INITIAL_CONTACTS: Contact[] = [
   {
     id: 'c-bong',
     name: 'Cháu ngoại Bống',
-    relation: 'Cháu gái · Lớp 5',
+    relation: '',
     avatar: ASSET_IMAGES.granddaughterBong,
     cardColor: '#92400E',
     textColor: '#FFFFFF',
     isUnknown: false,
+    cropZoom: 1,
+    cropX: 50,
+    cropY: 35,
     sampleCaptions: [
       'Ông ơi ông! Hôm nay cháu Bống được cô giáo khen điểm 10 Toán đấy!',
       'Cháu hát cho ông nghe bài cháu mới tập ở trường nhé!',
@@ -183,6 +248,9 @@ export const INITIAL_CONTACTS: Contact[] = [
     cardColor: '#334155',
     textColor: '#FFFFFF',
     isUnknown: true,
+    cropZoom: 1,
+    cropX: 50,
+    cropY: 50,
     sampleCaptions: [
       'Chào bác! Bác nhớ đo huyết áp buổi sáng và uống đủ nước ấm nhé.',
       'Thứ Năm tuần sau mời bác tái khám định kỳ lúc 9 giờ sáng ạ.',
@@ -196,9 +264,20 @@ export const INITIAL_CONTACTS: Contact[] = [
     cardColor: '#475569',
     textColor: '#FFFFFF',
     isUnknown: true,
-    sampleCaptions: [
-      'Alo, xin lỗi có phải số máy nhà bác không ạ?',
-    ],
+    cropZoom: 1,
+    cropX: 50,
+    cropY: 50,
+    sampleCaptions: ['Alo, xin lỗi có phải số máy nhà bác không ạ?'],
+  },
+];
+
+export const INITIAL_FRIEND_REQUESTS: FriendRequest[] = [
+  {
+    id: 'fr-1',
+    name: 'Cô Tư Hàng Xóm',
+    avatar: ASSET_IMAGES.daughterLan,
+    note: 'Gửi lời mời kết bạn qua số điện thoại',
+    timeLabel: 'Vừa gửi lúc 09:15',
   },
 ];
 
@@ -262,6 +341,7 @@ export const SAMPLE_YOUTUBE_VIDEOS: YouTubeVideo[] = [
     title: 'Chuyện Tình Lan Và Điệp (Tuồng Cải Lương Kinh Điển)',
     channel: 'Sân Khấu Cổ Nhạc Nam Bộ',
     duration: '45:20',
+    durationSeconds: 2720,
     accentColor: '#991B1B',
     scriptLines: [
       '♪ Tiếng đờn kìm réo rắt mở màn tuồng cổ...',
@@ -275,6 +355,7 @@ export const SAMPLE_YOUTUBE_VIDEOS: YouTubeVideo[] = [
     title: 'Trích Đoạn Bên Cầu Dệt Lụa — Bản Thu Âm 1978',
     channel: 'Kho Tàng Cải Lương Xưa',
     duration: '32:15',
+    durationSeconds: 1935,
     accentColor: '#7F1D1D',
     scriptLines: [
       '♪ Nhạc dạo cổ phong êm dịu vang lên...',
@@ -288,6 +369,7 @@ export const SAMPLE_YOUTUBE_VIDEOS: YouTubeVideo[] = [
     title: 'Liên Khúc Nhạc Vàng Bolero Bất Hủ Trước 1975',
     channel: 'Kỷ Niệm Xưa Bolero',
     duration: '58:10',
+    durationSeconds: 3490,
     accentColor: '#0F4C81',
     scriptLines: [
       '♪ Duyên Phận — Giọng ca ngọt ngào sâu lắng...',
@@ -301,6 +383,7 @@ export const SAMPLE_YOUTUBE_VIDEOS: YouTubeVideo[] = [
     title: 'Tuyển Tập Nhạc Trịnh & Bolero Nhẹ Nhàng Buổi Chiều',
     channel: 'Âm Nhạc Cho Người Lớn Tuổi',
     duration: '40:00',
+    durationSeconds: 2400,
     accentColor: '#1E3A8A',
     scriptLines: [
       '♪ Diễm Xưa — Mưa vẫn mưa bay trên tầng tháp cổ...',
@@ -313,10 +396,11 @@ export const SAMPLE_YOUTUBE_VIDEOS: YouTubeVideo[] = [
     title: 'Bản Tin Thời Sự Sáng & Dự Báo Thời Tiết Toàn Quốc',
     channel: 'Đài Truyền Hình VTV1',
     duration: '24:30',
+    durationSeconds: 1470,
     accentColor: '#166534',
     scriptLines: [
       'Phát thanh viên: Kính chào quý khán giả đang theo dõi bản tin sáng.',
-      'Thời tiết miền Bắc hôm nay trời nắng nhẹ, sáng sớm se lạnh 19–25 độ.',
+      'Thời tiết miền Bắc hôm nay trời nắng nhẹ, tối có mưa nhỏ 19 độ C.',
       'Lời khuyên sức khỏe: Người cao tuổi nên giữ ấm cổ và uống nước ấm.',
     ],
   },
@@ -326,6 +410,7 @@ export const SAMPLE_YOUTUBE_VIDEOS: YouTubeVideo[] = [
     title: 'Hào Khí Đông A — Ba Lần Kháng Chiến Chống Nguyên Mông',
     channel: 'Lịch Sử Việt Nam Kể Chuyện',
     duration: '28:45',
+    durationSeconds: 1725,
     accentColor: '#92400E',
     scriptLines: [
       'Người kể chuyện: Năm 1284, Hội nghị Diên Hồng vang vọng lời thề quyết thắng...',
@@ -339,6 +424,7 @@ export const SAMPLE_YOUTUBE_VIDEOS: YouTubeVideo[] = [
     title: 'Kỷ Niệm Mừng Thọ Ông 90 Tuổi & Các Cháu Hát Tặng',
     channel: 'Kho Lưu Trữ Gia Đình',
     duration: '12:18',
+    durationSeconds: 738,
     accentColor: '#6D28D9',
     thumbnailUrl: ASSET_IMAGES.familyPhoto,
     scriptLines: [

@@ -1,30 +1,71 @@
 import React, { useState } from 'react';
 import {
+  Activity,
+  Check,
   CheckCircle2,
   CloudUpload,
+  Columns2,
+  Columns3,
+  Edit3,
   Globe,
+  KeyRound,
   MonitorSmartphone,
   Palette,
   Plus,
+  ShieldCheck,
+  Sliders,
+  Smartphone,
   Trash2,
+  Upload,
+  UserPlus,
+  Users,
   X,
+  Youtube,
 } from 'lucide-react';
-import { ASSET_IMAGES, CARD_COLOR_PALETTE } from '../data/initialData';
-import { Contact, SizeLevel, YouTubeTopic } from '../types';
+import { SafeImage } from '../components/SafeImage';
+import {
+  ASSET_IMAGES,
+  CARD_COLOR_PALETTE,
+  DEFAULT_LAUNCHER_NAME,
+} from '../data/initialData';
+import {
+  ActivityCategory,
+  ActivityLogEntry,
+  Contact,
+  FriendRequest,
+  ScreenId,
+  SizeLevel,
+  YouTubeTopic,
+} from '../types';
+
+type CloudSection = 'chung' | 'zalo' | 'youtube' | 'launcher' | 'logs';
 
 interface CloudPortalModalProps {
   currentSizeLevel: SizeLevel;
   currentDisplayName: string;
   currentShowUnknown: boolean;
+  currentZaloColumns: 2 | 3;
+  allowElderlyAcceptFriendRequest: boolean;
+  friendRequests: FriendRequest[];
+  currentScreen: ScreenId;
   currentContacts: Contact[];
   currentTopics: YouTubeTopic[];
+  activityLogs: ActivityLogEntry[];
+  onChangePinCode: (newPin: string) => void;
+  onToggleAllowElderlyFriendAccept: (value: boolean) => void;
+  onSimulateNewFriendRequest: () => void;
+  onAcceptFriendRequest: (req: FriendRequest) => void;
+  onDeclineFriendRequest: (req: FriendRequest) => void;
   onPushToTablet: (payload: {
     sizeLevel: SizeLevel;
     deviceDisplayName: string;
     showUnknownContacts: boolean;
+    zaloColumns: 2 | 3;
     contacts: Contact[];
     youtubeTopics: YouTubeTopic[];
   }) => void;
+  onRemoteSwitchLauncher: (target: 'home' | 'stock-home') => void;
+  onClearLogs: () => void;
   onClose: () => void;
 }
 
@@ -32,51 +73,165 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
   currentSizeLevel,
   currentDisplayName,
   currentShowUnknown,
+  currentZaloColumns,
+  allowElderlyAcceptFriendRequest,
+  friendRequests,
+  currentScreen,
   currentContacts,
   currentTopics,
+  activityLogs,
+  onChangePinCode,
+  onToggleAllowElderlyFriendAccept,
+  onSimulateNewFriendRequest,
+  onAcceptFriendRequest,
+  onDeclineFriendRequest,
   onPushToTablet,
+  onRemoteSwitchLauncher,
+  onClearLogs,
   onClose,
 }) => {
+  const [activeSection, setActiveSection] = useState<CloudSection>('chung');
   const [draftSize, setDraftSize] = useState<SizeLevel>(currentSizeLevel);
   const [draftName, setDraftName] = useState<string>(currentDisplayName);
   const [draftShowUnknown, setDraftShowUnknown] =
     useState<boolean>(currentShowUnknown);
+  const [draftZaloColumns, setDraftZaloColumns] =
+    useState<2 | 3>(currentZaloColumns);
   const [draftContacts, setDraftContacts] =
     useState<Contact[]>(currentContacts);
   const [draftTopics, setDraftTopics] =
     useState<YouTubeTopic[]>(currentTopics);
 
-  const [newContactName, setNewContactName] = useState('');
+  // PIN management (does NOT show old PIN; requires entering new PIN twice)
+  const [newPinInput, setNewPinInput] = useState('');
+  const [confirmPinInput, setConfirmPinInput] = useState('');
+  const [pinNotice, setPinNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null
+  );
+
+  // Full Zalo Contact Editor state (parity with Local Settings)
+  const [editingContact, setEditingContact] = useState<Contact | null>(null);
   const [newTopicTitle, setNewTopicTitle] = useState('');
   const [pushedNotice, setPushedNotice] = useState(false);
+  const [logFilter, setLogFilter] = useState<ActivityCategory | 'ALL'>('ALL');
 
-  const handleAddQuickContact = () => {
-    const trimmed = newContactName.trim();
-    if (!trimmed) return;
+  const isInStockHome = currentScreen === 'stock-home';
+
+  const handleNameBlur = () => {
+    if (draftName === '') {
+      setDraftName(DEFAULT_LAUNCHER_NAME);
+    }
+  };
+
+  const handlePinSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{4}$/.test(newPinInput)) {
+      setPinNotice({ type: 'err', text: 'Mã PIN mới phải gồm đúng 4 chữ số.' });
+      return;
+    }
+    if (newPinInput !== confirmPinInput) {
+      setPinNotice({
+        type: 'err',
+        text: 'Hai lần nhập mã PIN mới chưa trùng khớp. Vui lòng nhập lại.',
+      });
+      return;
+    }
+    onChangePinCode(newPinInput);
+    setNewPinInput('');
+    setConfirmPinInput('');
+    setPinNotice({
+      type: 'ok',
+      text: 'Đã lưu và đồng bộ mã PIN mới lên máy tính bảng thành công.',
+    });
+  };
+
+  const getFirstUnusedContactColor = () => {
     const used = new Set(draftContacts.map((c) => c.cardColor));
-    const colorPick =
+    return (
       CARD_COLOR_PALETTE.find((p) => !used.has(p.bg)) ||
-      CARD_COLOR_PALETTE[draftContacts.length % CARD_COLOR_PALETTE.length];
+      CARD_COLOR_PALETTE[draftContacts.length % CARD_COLOR_PALETTE.length]
+    );
+  };
 
+  const handleStartNewContact = () => {
+    const colorPick = getFirstUnusedContactColor();
+    setEditingContact({
+      id: `c-cloud-${Date.now()}`,
+      name: '',
+      relation: '',
+      avatar: ASSET_IMAGES.daughterLan,
+      cardColor: colorPick.bg,
+      textColor: colorPick.text,
+      isUnknown: false,
+      cropZoom: 1,
+      cropX: 50,
+      cropY: 35,
+      sampleCaptions: [
+        'Bố ơi, con gọi hỏi thăm sức khỏe bố đây ạ!',
+        'Bố nhớ uống nước ấm và nghỉ ngơi đầy đủ nhé!',
+      ],
+    });
+  };
+
+  const handleAvatarFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !editingContact) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setEditingContact({
+          ...editingContact,
+          avatar: reader.result,
+          cropZoom: 1,
+          cropX: 50,
+          cropY: 50,
+        });
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSubmitContact = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingContact || !editingContact.name.trim()) return;
+    const cleaned: Contact = {
+      ...editingContact,
+      name: editingContact.name.trim(),
+      relation: editingContact.relation.trim(),
+    };
+    setDraftContacts((prev) => {
+      const exists = prev.some((c) => c.id === cleaned.id);
+      return exists
+        ? prev.map((c) => (c.id === cleaned.id ? cleaned : c))
+        : [...prev, cleaned];
+    });
+    setEditingContact(null);
+  };
+
+  const handleAcceptRequestAndSyncDraft = (req: FriendRequest) => {
+    onAcceptFriendRequest(req);
+    const colorPick = getFirstUnusedContactColor();
     setDraftContacts((prev) => [
       ...prev,
       {
-        id: `c-cloud-${Date.now()}`,
-        name: trimmed,
-        relation: 'Thêm từ Cloud',
-        avatar: ASSET_IMAGES.grandsonBo,
+        id: `c-fr-sync-${Date.now()}`,
+        name: req.name,
+        relation: '',
+        avatar: req.avatar,
         cardColor: colorPick.bg,
         textColor: colorPick.text,
         isUnknown: false,
+        cropZoom: 1,
+        cropX: 50,
+        cropY: 35,
         sampleCaptions: [
-          `Ông ơi, ${trimmed} gọi hỏi thăm Ông từ xa đây ạ!`,
+          `Chào bác! Tôi là ${req.name} mới kết bạn Zalo với bác đây ạ!`,
         ],
       },
     ]);
-    setNewContactName('');
   };
 
-  const handleResetColors = () => {
+  const handleResetContactColors = () => {
     setDraftContacts((prev) =>
       prev.map((c, idx) => {
         const pick = CARD_COLOR_PALETTE[idx % CARD_COLOR_PALETTE.length];
@@ -89,10 +244,26 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
     );
   };
 
+  const handleResetTopicColors = () => {
+    setDraftTopics((prev) =>
+      prev.map((t, idx) => {
+        const pick = CARD_COLOR_PALETTE[idx % CARD_COLOR_PALETTE.length];
+        return {
+          ...t,
+          color: pick.bg,
+          textColor: pick.text,
+        };
+      })
+    );
+  };
+
   const handleAddQuickTopic = () => {
     const trimmed = newTopicTitle.trim();
     if (!trimmed) return;
-    const pick = CARD_COLOR_PALETTE[draftTopics.length % CARD_COLOR_PALETTE.length];
+    const used = new Set(draftTopics.map((t) => t.color));
+    const pick =
+      CARD_COLOR_PALETTE.find((p) => !used.has(p.bg)) ||
+      CARD_COLOR_PALETTE[draftTopics.length % CARD_COLOR_PALETTE.length];
     setDraftTopics((prev) => [
       ...prev,
       {
@@ -100,6 +271,7 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
         title: trimmed,
         keywords: trimmed.toLowerCase(),
         color: pick.bg,
+        textColor: pick.text,
         icon: 'tv',
       },
     ]);
@@ -107,10 +279,15 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
   };
 
   const handlePushSync = () => {
+    const safeName = draftName === '' ? DEFAULT_LAUNCHER_NAME : draftName;
+    if (draftName === '') {
+      setDraftName(DEFAULT_LAUNCHER_NAME);
+    }
     onPushToTablet({
       sizeLevel: draftSize,
-      deviceDisplayName: draftName,
+      deviceDisplayName: safeName,
       showUnknownContacts: draftShowUnknown,
+      zaloColumns: draftZaloColumns,
       contacts: draftContacts,
       youtubeTopics: draftTopics,
     });
@@ -118,11 +295,28 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
     window.setTimeout(() => setPushedNotice(false), 3000);
   };
 
+  const filteredLogs =
+    logFilter === 'ALL'
+      ? activityLogs
+      : activityLogs.filter((entry) => entry.category === logFilter);
+
+  const navItems: {
+    id: CloudSection;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    { id: 'chung', label: 'Chung', icon: Sliders },
+    { id: 'zalo', label: 'Zalo', icon: Users },
+    { id: 'youtube', label: 'Youtube', icon: Youtube },
+    { id: 'launcher', label: 'Điều khiển Launcher', icon: MonitorSmartphone },
+    { id: 'logs', label: `Nhật ký hoạt động (${activityLogs.length})`, icon: Activity },
+  ];
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Giả lập Website Cấu hình từ xa trên Cloud"
+      aria-label='CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ"'
       className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
     >
       <div className="w-full max-w-5xl max-h-[92vh] bg-white rounded-2xl shadow-2xl border border-slate-300 flex flex-col overflow-hidden">
@@ -137,7 +331,7 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
           <div className="flex-1 max-w-xl bg-white border border-slate-300 rounded-lg px-3 py-1 text-xs font-mono-tabular text-slate-700 flex items-center gap-2 truncate">
             <Globe className="w-3.5 h-3.5 text-sky-600 shrink-0" />
             <span className="truncate">
-              https://cloud.antamlauncher.vn/quan-ly-tu-xa/may-ong-noi
+              https://cloud.giaodiencaccu.vn/quan-ly-tu-xa/may-ong-noi
             </span>
           </div>
 
@@ -147,7 +341,7 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
-            <span>Đóng Web Cloud</span>
+            <span>Đóng</span>
           </button>
         </div>
 
@@ -155,10 +349,10 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
         <div className="shrink-0 bg-sky-900 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-extrabold">
-              Cổng Quản Lý Từ Xa Trên Cloud (Dành cho Con Cháu)
+              CÀI ĐẶT TỪ XA &ldquo;GIAO DIỆN CÁC CỤ&rdquo;
             </h2>
             <p className="text-xs text-sky-200 mt-0.5">
-              Chỉnh sửa cấu hình từ máy tính/điện thoại cá nhân và đẩy đồng bộ tự động xuống máy tính bảng của Ông mà Ông không cần chạm tay.
+              Chỉnh sửa cấu hình và cập nhật từ xa xuống máy tính bảng mà người cao tuổi không cần thao tác.
             </p>
           </div>
 
@@ -168,7 +362,7 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg cursor-pointer shrink-0"
           >
             <CloudUpload className="w-5 h-5" />
-            <span>Đẩy đồng bộ xuống máy của Ông</span>
+            <span>Update máy các cụ</span>
           </button>
         </div>
 
@@ -176,224 +370,831 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
           <div className="shrink-0 bg-emerald-100 border-b border-emerald-300 px-5 py-2.5 text-emerald-950 text-sm font-bold flex items-center gap-2">
             <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
             <span>
-              Đã đẩy cấu hình mới từ Cloud xuống máy tính bảng thành công! Bạn có thể đóng cửa sổ này để kiểm tra ngay trên màn hình của Ông.
+              Đã đẩy cấu hình mới xuống máy tính bảng thành công!
             </span>
           </div>
         )}
 
-        {/* Portal Content Grid */}
-        <div className="flex-1 overflow-y-auto p-5 grid grid-cols-1 md:grid-cols-2 gap-5 bg-slate-50">
-          {/* Left Column: Display Name, Font Size, Remote Desktop Note */}
-          <div className="flex flex-col gap-4">
-            <section className="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm">
-              <h3 className="text-sm font-extrabold text-slate-900 mb-2">
-                1. Tên hiển thị trên thanh trên &amp; Cỡ chữ
-              </h3>
-
-              <label className="block text-xs font-bold text-slate-600 mb-1">
-                Tên thanh trên (để trống để ẩn hoàn toàn):
-              </label>
-              <div className="flex items-center gap-2 mb-3">
-                <input
-                  type="text"
-                  value={draftName}
-                  onChange={(e) => setDraftName(e.target.value)}
-                  placeholder="Để trống để không hiển thị tên..."
-                  className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
-                />
+        {/* Vertical Left Sidebar + Right Content Body */}
+        <div className="flex-1 min-h-0 flex flex-col md:flex-row bg-slate-50 overflow-hidden">
+          {/* Vertical Sidebar Navigation */}
+          <aside className="shrink-0 md:w-60 bg-white border-b md:border-b-0 md:border-r border-slate-300 p-3 flex md:flex-col gap-1.5 overflow-x-auto">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeSection === item.id;
+              return (
                 <button
+                  key={item.id}
                   type="button"
-                  onClick={() => setDraftName('')}
-                  className="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-xs font-bold text-slate-800 cursor-pointer"
+                  onClick={() => setActiveSection(item.id)}
+                  className={`inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-extrabold transition-colors cursor-pointer whitespace-nowrap text-left ${
+                    active
+                      ? 'bg-sky-700 text-white shadow-sm'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
                 >
-                  Xóa trống
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
                 </button>
-              </div>
+              );
+            })}
+          </aside>
 
-              <label className="block text-xs font-bold text-slate-600 mb-1.5">
-                Mức kích thước giao diện (Mức 1 – Mức 5):
-              </label>
-              <div className="grid grid-cols-5 gap-2">
-                {([1, 2, 3, 4, 5] as SizeLevel[]).map((lvl) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => setDraftSize(lvl)}
-                    className={`py-2 rounded-xl border text-xs font-extrabold cursor-pointer ${
-                      draftSize === lvl
-                        ? 'bg-sky-700 text-white border-sky-900'
-                        : 'bg-slate-100 text-slate-800 border-slate-300'
-                    }`}
-                  >
-                    Mức {lvl}
-                  </button>
-                ))}
-              </div>
-            </section>
+          {/* Main Section Content */}
+          <div className="flex-1 overflow-y-auto p-5">
+            {/* TAB CHUNG (Includes Name, Size Level, and PIN Management) */}
+            {activeSection === 'chung' && (
+              <div className="max-w-3xl flex flex-col gap-4">
+                <section className="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm">
+                  <h3 className="text-sm font-extrabold text-slate-900 mb-3">
+                    Tên hiển thị &amp; Kích thước nút bấm
+                  </h3>
 
-            <section className="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-sm font-extrabold text-slate-900">
-                  2. Chủ đề YouTube ghim sẵn ({draftTopics.length})
-                </h3>
-              </div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    Tên thanh trên (gõ dấu cách nếu muốn ẩn):
+                  </label>
+                  <input
+                    type="text"
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                    onBlur={handleNameBlur}
+                    placeholder="Gõ dấu cách để ẩn tên trên thanh trạng thái..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold mb-4"
+                  />
 
-              <div className="flex gap-2 mb-3">
-                <input
-                  type="text"
-                  value={newTopicTitle}
-                  onChange={(e) => setNewTopicTitle(e.target.value)}
-                  placeholder="Thêm chủ đề mới từ xa (vd: Kinh Phật, Chèo cổ)..."
-                  className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddQuickTopic}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-red-600 text-white text-xs font-bold cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Thêm</span>
-                </button>
-              </div>
-
-              <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto">
-                {draftTopics.map((t) => (
-                  <div
-                    key={t.id}
-                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        style={{ backgroundColor: t.color }}
-                        className="w-3.5 h-3.5 rounded-full shrink-0"
-                      />
-                      <span className="font-bold text-slate-900 truncate">
-                        {t.title}
-                      </span>
-                    </div>
-                    {draftTopics.length > 1 && (
+                  <label className="block text-xs font-bold text-slate-600 mb-1.5">
+                    Kích thước nút bấm &amp; chữ (Mức 1 – Mức 5):
+                  </label>
+                  <div className="grid grid-cols-5 gap-2">
+                    {([1, 2, 3, 4, 5] as SizeLevel[]).map((lvl) => (
                       <button
+                        key={lvl}
                         type="button"
-                        onClick={() =>
-                          setDraftTopics((prev) =>
-                            prev.filter((item) => item.id !== t.id)
-                          )
-                        }
-                        className="text-rose-600 hover:text-rose-800 p-1 cursor-pointer"
-                        title="Xóa chủ đề"
+                        onClick={() => setDraftSize(lvl)}
+                        className={`py-2.5 rounded-xl border text-xs font-extrabold cursor-pointer ${
+                          draftSize === lvl
+                            ? 'bg-sky-700 text-white border-sky-900'
+                            : 'bg-slate-100 text-slate-800 border-slate-300'
+                        }`}
                       >
-                        <Trash2 className="w-4 h-4" />
+                        Mức {lvl}
                       </button>
-                    )}
+                    ))}
                   </div>
-                ))}
-              </div>
-            </section>
+                </section>
 
-            {/* Remote Desktop / AnyDesk Note */}
-            <section className="bg-indigo-50 rounded-2xl border border-indigo-200 p-4">
-              <div className="flex items-center gap-2 text-indigo-950 font-extrabold text-sm">
-                <MonitorSmartphone className="w-5 h-5 text-indigo-700" />
-                <span>Hỗ trợ điều khiển màn hình từ xa (AnyDesk / Remote Desktop)</span>
-              </div>
-              <p className="text-xs text-indigo-900 mt-1.5 leading-relaxed">
-                Ngoài việc đẩy cấu hình qua Cloud ở trên, khi cần mở trực tiếp Cài đặt trên máy tính bảng của Ông để xử lý sự cố (như kiểm tra Wi-Fi, đăng nhập lại YouTube Premium hay xem pin), con cháu có thể kết nối qua phần mềm điều khiển từ xa <strong>AnyDesk / Remote Desktop</strong> (Mã máy mẫu: <span className="font-mono-tabular font-bold">AN-TAM-970-482</span>).
-              </p>
-            </section>
-          </div>
+                {/* PIN Management (Does NOT display old PIN; requires typing new PIN twice) */}
+                <section className="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm">
+                  <div className="flex items-center gap-2 mb-3">
+                    <KeyRound className="w-5 h-5 text-sky-700" />
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      Đổi mã PIN vào Cài đặt
+                    </h3>
+                  </div>
 
-          {/* Right Column: Remote Zalo Contacts Management */}
-          <div className="flex flex-col gap-4">
-            <section className="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm flex-1 flex flex-col">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <h3 className="text-sm font-extrabold text-slate-900">
-                  3. Quản lý Danh bạ Zalo từ xa ({draftContacts.length})
-                </h3>
-                <button
-                  type="button"
-                  onClick={handleResetColors}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-bold cursor-pointer"
-                >
-                  <Palette className="w-3.5 h-3.5" />
-                  <span>Đặt lại màu không trùng</span>
-                </button>
-              </div>
-
-              <label className="flex items-center gap-2.5 mb-3 text-xs font-bold text-slate-800 cursor-pointer bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                <input
-                  type="checkbox"
-                  checked={draftShowUnknown}
-                  onChange={(e) => setDraftShowUnknown(e.target.checked)}
-                  className="w-4 h-4 accent-sky-700"
-                />
-                <span>Cho phép hiển thị contact lạ trên Zalo của Ông</span>
-              </label>
-
-              <div className="flex gap-2 mb-3">
-                <input
-                  type="text"
-                  value={newContactName}
-                  onChange={(e) => setNewContactName(e.target.value)}
-                  placeholder="Nhập tên người thân muốn thêm từ xa..."
-                  className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddQuickContact}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Thêm</span>
-                </button>
-              </div>
-
-              <div className="flex flex-col gap-2 overflow-y-auto max-h-72">
-                {draftContacts.map((c) => (
-                  <div
-                    key={c.id}
-                    className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200"
+                  <form
+                    onSubmit={handlePinSave}
+                    className="flex flex-wrap items-end gap-3"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <span
-                        style={{ backgroundColor: c.cardColor }}
-                        className="w-5 h-5 rounded-md shrink-0 border border-black/20"
-                      />
+                    <div className="flex-1 min-w-[160px]">
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Mã PIN mới (4 chữ số)
+                      </label>
                       <input
-                        type="text"
-                        value={c.name}
-                        onChange={(e) =>
-                          setDraftContacts((prev) =>
-                            prev.map((item) =>
-                              item.id === c.id
-                                ? { ...item, name: e.target.value }
-                                : item
-                            )
-                          )
-                        }
-                        className="flex-1 min-w-0 px-2 py-1 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-900"
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={4}
+                        value={newPinInput}
+                        onChange={(e) => {
+                          setNewPinInput(e.target.value.replace(/\D/g, ''));
+                          setPinNotice(null);
+                        }}
+                        placeholder="Nhập 4 số mới"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono-tabular font-bold"
                       />
                     </div>
-                    <span className="text-[11px] font-semibold text-slate-500 shrink-0">
-                      {c.isUnknown ? 'Lạ' : 'Gia đình'}
-                    </span>
-                    {draftContacts.length > 1 && (
+                    <div className="flex-1 min-w-[160px]">
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Nhập lại mã PIN mới
+                      </label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={4}
+                        value={confirmPinInput}
+                        onChange={(e) => {
+                          setConfirmPinInput(e.target.value.replace(/\D/g, ''));
+                          setPinNotice(null);
+                        }}
+                        placeholder="Nhập lại 4 số mới"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono-tabular font-bold"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-sm cursor-pointer"
+                    >
+                      Lưu mã PIN
+                    </button>
+                  </form>
+
+                  {pinNotice && (
+                    <div
+                      className={`mt-2.5 text-xs font-bold ${
+                        pinNotice.type === 'ok' ? 'text-emerald-700' : 'text-rose-600'
+                      }`}
+                    >
+                      {pinNotice.text}
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+
+            {/* TAB ZALO — Full Feature Parity with Local Settings */}
+            {activeSection === 'zalo' && (
+              <div className="max-w-4xl flex flex-col gap-4">
+                {/* Card 1: Unknown Contact Toggle & 2/3-Column Layout Selector */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="bg-white rounded-2xl border border-slate-300 p-4 flex items-center">
+                    <label className="flex items-center gap-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={draftShowUnknown}
+                        onChange={(e) => setDraftShowUnknown(e.target.checked)}
+                        className="w-5 h-5 accent-sky-700 cursor-pointer shrink-0"
+                      />
+                      <div>
+                        <div className="text-sm font-extrabold text-slate-900">
+                          Hiển thị contact lạ
+                        </div>
+                        <div className="text-xs text-slate-600">
+                          Khi tắt, chỉ hiện danh sách người thân quen trên Zalo.
+                        </div>
+                      </div>
+                    </label>
+                  </div>
+
+                  <div className="bg-white rounded-2xl border border-slate-300 p-4 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-extrabold text-slate-900">
+                        Bố cục danh sách liên hệ
+                      </div>
+                      <div className="text-xs text-slate-600">
+                        Chọn hiển thị 2 hoặc 3 ô trên mỗi hàng
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() =>
-                          setDraftContacts((prev) =>
-                            prev.filter((item) => item.id !== c.id)
-                          )
-                        }
-                        className="text-rose-600 hover:text-rose-800 p-1 cursor-pointer"
-                        title="Xóa contact"
+                        onClick={() => setDraftZaloColumns(2)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${
+                          draftZaloColumns === 2
+                            ? 'bg-sky-700 text-white border-sky-800'
+                            : 'bg-slate-50 text-slate-700 border-slate-300'
+                        }`}
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Columns2 className="w-4 h-4" />
+                        <span>2 cột</span>
                       </button>
-                    )}
+                      <button
+                        type="button"
+                        onClick={() => setDraftZaloColumns(3)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${
+                          draftZaloColumns === 3
+                            ? 'bg-sky-700 text-white border-sky-800'
+                            : 'bg-slate-50 text-slate-700 border-slate-300'
+                        }`}
+                      >
+                        <Columns3 className="w-4 h-4" />
+                        <span>3 cột</span>
+                      </button>
+                    </div>
                   </div>
-                ))}
+                </div>
+
+                {/* Card 2: Reset Default Colors & Add New Contact */}
+                <div className="bg-white rounded-2xl border border-slate-300 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-sm font-extrabold text-slate-900">
+                    Quản lý danh bạ ({draftContacts.length} liên hệ)
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleResetContactColors}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs sm:text-sm cursor-pointer"
+                    >
+                      <Palette className="w-4 h-4" />
+                      <span>Đặt lại màu mặc định</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleStartNewContact}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs sm:text-sm cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Thêm người liên hệ mới</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Card 3: Friend Request Notification Cards (1-Column Full-Width, No Truncation) & Self-Accept Checkbox */}
+                <div className="bg-white rounded-2xl border border-slate-300 p-4 flex flex-col gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-sm font-extrabold text-slate-900">
+                      Lời mời kết bạn mới ({friendRequests.length})
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={onSimulateNewFriendRequest}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs cursor-pointer"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      <span>Giả lập lời mời kết bạn mới</span>
+                    </button>
+                  </div>
+
+                  {friendRequests.length > 0 ? (
+                    <div className="flex flex-col gap-3">
+                      {friendRequests.map((req) => (
+                        <div
+                          key={req.id}
+                          className="w-full rounded-2xl bg-sky-50 border border-sky-200 p-3.5 flex items-center justify-between gap-4"
+                        >
+                          <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                            <div className="w-16 h-16 rounded-xl overflow-hidden border-2 border-white shadow shrink-0 bg-sky-700">
+                              <SafeImage
+                                src={req.avatar}
+                                alt={req.name}
+                                fallbackBg="#0369A1"
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-sm sm:text-base font-extrabold text-slate-900 break-words whitespace-normal leading-snug">
+                                {req.name}
+                              </div>
+                              <div className="text-xs text-slate-600 mt-0.5 break-words whitespace-normal">
+                                {req.note}
+                              </div>
+                              <div className="text-[11px] font-semibold text-sky-800 mt-0.5">
+                                {req.timeLabel}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col gap-1.5 shrink-0 min-w-[124px]">
+                            <button
+                              type="button"
+                              onClick={() => handleAcceptRequestAndSyncDraft(req)}
+                              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5 shrink-0" />
+                              <span>Chấp nhận</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeclineFriendRequest(req)}
+                              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-600 hover:bg-slate-700 text-white text-xs font-bold cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5 shrink-0" />
+                              <span>Từ chối</span>
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-xs text-slate-500">
+                      Hiện không có lời mời kết bạn nào đang chờ duyệt.
+                    </div>
+                  )}
+
+                  <label className="flex items-center gap-2.5 pt-2 border-t border-slate-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={allowElderlyAcceptFriendRequest}
+                      onChange={(e) => onToggleAllowElderlyFriendAccept(e.target.checked)}
+                      className="w-5 h-5 accent-sky-700 cursor-pointer"
+                    />
+                    <span className="text-sm font-extrabold text-slate-900">
+                      Cho phép cụ tự chấp nhận kết bạn
+                    </span>
+                  </label>
+                </div>
+
+                {/* Full Contact Editor Form */}
+                {editingContact && (
+                  <form
+                    onSubmit={handleSubmitContact}
+                    className="bg-white rounded-2xl border-2 border-sky-600 p-5 shadow-md flex flex-col gap-4"
+                  >
+                    <h3 className="text-base font-extrabold text-slate-900">
+                      Chỉnh sửa / Thêm Contact Zalo
+                    </h3>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Tên hiển thị cho Ông đọc
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={editingContact.name}
+                          onChange={(e) =>
+                            setEditingContact({
+                              ...editingContact,
+                              name: e.target.value,
+                            })
+                          }
+                          placeholder="Ví dụ: Con trai Nguyễn Văn Hùng"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Ghi chú contact
+                        </label>
+                        <input
+                          type="text"
+                          value={editingContact.relation}
+                          onChange={(e) =>
+                            setEditingContact({
+                              ...editingContact,
+                              relation: e.target.value,
+                            })
+                          }
+                          placeholder="Để trống nếu không cần ghi chú..."
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Avatar Upload + Crop Editor & Button Color */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                      <div className="flex flex-col gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                            Ảnh đại diện (1:1) &amp; Cắt khung hình
+                          </label>
+                          <div className="flex items-center gap-4">
+                            <div className="w-24 h-24 rounded-2xl overflow-hidden border-2 border-slate-400 shrink-0 bg-slate-200">
+                              <SafeImage
+                                src={editingContact.avatar}
+                                alt={editingContact.name || 'Ảnh đại diện'}
+                                fallbackBg={editingContact.cardColor}
+                                cropZoom={editingContact.cropZoom ?? 1}
+                                cropX={editingContact.cropX ?? 50}
+                                cropY={editingContact.cropY ?? 35}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+
+                            <div className="flex-1 flex flex-col gap-2">
+                              <label className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-slate-800 cursor-pointer">
+                                <Upload className="w-4 h-4" />
+                                <span>Tải ảnh từ máy</span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={handleAvatarFileUpload}
+                                  className="hidden"
+                                />
+                              </label>
+
+                              <div className="text-[11px] font-bold text-slate-600">
+                                Phóng to crop: {(editingContact.cropZoom ?? 1).toFixed(1)}x
+                              </div>
+                              <input
+                                type="range"
+                                min={1}
+                                max={2.5}
+                                step={0.1}
+                                value={editingContact.cropZoom ?? 1}
+                                onChange={(e) =>
+                                  setEditingContact({
+                                    ...editingContact,
+                                    cropZoom: Number(e.target.value),
+                                  })
+                                }
+                                className="w-full accent-sky-700 cursor-pointer"
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                              Vị trí ngang: {editingContact.cropX ?? 50}%
+                            </label>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={editingContact.cropX ?? 50}
+                              onChange={(e) =>
+                                setEditingContact({
+                                  ...editingContact,
+                                  cropX: Number(e.target.value),
+                                })
+                              }
+                              className="w-full accent-sky-700 cursor-pointer"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                              Vị trí dọc: {editingContact.cropY ?? 35}%
+                            </label>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={editingContact.cropY ?? 35}
+                              onChange={(e) =>
+                                setEditingContact({
+                                  ...editingContact,
+                                  cropY: Number(e.target.value),
+                                })
+                              }
+                              className="w-full accent-sky-700 cursor-pointer"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Màu nút (20 màu đậm tối &amp; tươi sáng)
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {CARD_COLOR_PALETTE.map((c) => (
+                            <button
+                              key={c.bg}
+                              type="button"
+                              onClick={() =>
+                                setEditingContact({
+                                  ...editingContact,
+                                  cardColor: c.bg,
+                                  textColor: c.text,
+                                })
+                              }
+                              title={c.name}
+                              style={{ backgroundColor: c.bg }}
+                              className={`w-8 h-8 rounded-lg border-2 cursor-pointer flex items-center justify-center ${
+                                editingContact.cardColor === c.bg
+                                  ? 'border-slate-900 ring-2 ring-amber-400 scale-110'
+                                  : 'border-black/20'
+                              }`}
+                            >
+                              {editingContact.cardColor === c.bg && (
+                                <Check
+                                  className="w-4 h-4"
+                                  style={{ color: c.text }}
+                                  strokeWidth={3}
+                                />
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                        <label className="flex items-center gap-2 mt-3 text-xs font-bold text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={!editingContact.isUnknown}
+                            onChange={(e) =>
+                              setEditingContact({
+                                ...editingContact,
+                                isUnknown: !e.target.checked,
+                              })
+                            }
+                            className="w-4 h-4 accent-sky-700"
+                          />
+                          <span>Đánh dấu là Người thân</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => setEditingContact(null)}
+                        className="px-4 py-2 rounded-xl bg-slate-200 text-slate-800 font-bold text-sm cursor-pointer"
+                      >
+                        Hủy
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-5 py-2 rounded-xl bg-sky-700 text-white font-bold text-sm cursor-pointer"
+                      >
+                        Lưu Contact
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {/* Contact List Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {draftContacts.map((c) => (
+                    <div
+                      key={c.id}
+                      className="bg-white rounded-2xl border border-slate-300 p-3.5 flex items-center justify-between gap-3 shadow-sm"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          style={{ backgroundColor: c.cardColor }}
+                          className="w-14 h-14 rounded-xl overflow-hidden border-2 border-slate-300 shrink-0"
+                        >
+                          <SafeImage
+                            src={c.avatar}
+                            alt={c.name}
+                            fallbackBg={c.cardColor}
+                            cropZoom={c.cropZoom}
+                            cropX={c.cropX}
+                            cropY={c.cropY}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-extrabold text-slate-900 truncate">
+                            {c.name}
+                          </div>
+                          <div className="text-xs text-slate-600 truncate">
+                            {c.relation ? `${c.relation} · ` : ''}
+                            {c.isUnknown ? 'Contact lạ' : 'Người thân'}
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-slate-500">
+                            <span
+                              style={{ backgroundColor: c.cardColor }}
+                              className="w-3.5 h-3.5 rounded-full inline-block border border-black/15"
+                            />
+                            <span>Màu nút</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setEditingContact(c)}
+                          className="p-2 rounded-xl bg-slate-100 hover:bg-blue-50 text-blue-700 cursor-pointer"
+                          title="Sửa thông tin"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                        {draftContacts.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraftContacts((prev) =>
+                                prev.filter((item) => item.id !== c.id)
+                              )
+                            }
+                            className="p-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-rose-600 cursor-pointer"
+                            title="Xóa contact"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </section>
+            )}
+
+            {activeSection === 'youtube' && (
+              <div className="max-w-2xl flex flex-col gap-4">
+                <section className="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm flex flex-col gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      Chủ đề Youtube ({draftTopics.length})
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={handleResetTopicColors}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-bold cursor-pointer"
+                    >
+                      <Palette className="w-3.5 h-3.5" />
+                      <span>Đặt lại màu mặc định</span>
+                    </button>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newTopicTitle}
+                      onChange={(e) => setNewTopicTitle(e.target.value)}
+                      placeholder="Thêm chủ đề mới từ xa (vd: Kinh Phật, Chèo cổ)..."
+                      className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddQuickTopic}
+                      className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-bold cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Thêm</span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5 max-h-72 overflow-y-auto">
+                    {draftTopics.map((t) => (
+                      <div
+                        key={t.id}
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            style={{ backgroundColor: t.color }}
+                            className="w-4 h-4 rounded-md shrink-0 border border-black/15"
+                          />
+                          <span className="font-bold text-slate-900 truncate">
+                            {t.title}
+                          </span>
+                        </div>
+                        {draftTopics.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraftTopics((prev) =>
+                                prev.filter((item) => item.id !== t.id)
+                              )
+                            }
+                            className="text-rose-600 hover:text-rose-800 p-1 cursor-pointer"
+                            title="Xóa chủ đề"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {activeSection === 'launcher' && (
+              <div className="max-w-2xl flex flex-col gap-4">
+                <section className="bg-white rounded-2xl border border-slate-300 p-5 shadow-sm flex flex-col gap-4">
+                  <div>
+                    <h3 className="text-base font-extrabold text-slate-900">
+                      Chuyển đổi giao diện trên máy tính bảng từ xa
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-1">
+                      Chuyển nhanh giữa Launcher mặc định của Android (để hỗ trợ cài app, đăng nhập YouTube Premium) và &ldquo;{DEFAULT_LAUNCHER_NAME}&rdquo;.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => onRemoteSwitchLauncher('home')}
+                      className={`p-4 rounded-2xl border-2 text-left flex items-center gap-3 cursor-pointer transition-all ${
+                        !isInStockHome
+                          ? 'bg-emerald-50 border-emerald-600 text-emerald-950'
+                          : 'bg-slate-50 border-slate-300 text-slate-800 hover:bg-slate-100'
+                      }`}
+                    >
+                      <div className="p-2.5 rounded-xl bg-emerald-600 text-white shrink-0">
+                        <ShieldCheck className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <div className="font-extrabold text-sm">
+                          {DEFAULT_LAUNCHER_NAME}
+                        </div>
+                        <div className="text-xs opacity-75">
+                          {!isInStockHome ? 'Đang kích hoạt' : 'Bấm để bật ngay'}
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onRemoteSwitchLauncher('stock-home')}
+                      className={`p-4 rounded-2xl border-2 text-left flex items-center gap-3 cursor-pointer transition-all ${
+                        isInStockHome
+                          ? 'bg-sky-50 border-sky-600 text-sky-950'
+                          : 'bg-slate-50 border-slate-300 text-slate-800 hover:bg-slate-100'
+                      }`}
+                    >
+                      <div className="p-2.5 rounded-xl bg-slate-800 text-white shrink-0">
+                        <Smartphone className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <div className="font-extrabold text-sm">
+                          Android Home mặc định
+                        </div>
+                        <div className="text-xs opacity-75">
+                          {isInStockHome ? 'Đang kích hoạt' : 'Bấm để chuyển sang'}
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+                </section>
+
+                <section className="bg-indigo-50 rounded-2xl border border-indigo-200 p-4">
+                  <div className="flex items-center gap-2 text-indigo-950 font-extrabold text-sm">
+                    <MonitorSmartphone className="w-5 h-5 text-indigo-700" />
+                    <span>Điều khiển màn hình trực tiếp (AnyDesk / Remote Desktop)</span>
+                  </div>
+                  <p className="text-xs text-indigo-900 mt-1.5 leading-relaxed">
+                    Mã máy hỗ trợ từ xa: <span className="font-mono-tabular font-bold">GC-970-482</span>.
+                  </p>
+                </section>
+              </div>
+            )}
+
+            {/* REMOTE ACTIVITY LOG TAB */}
+            {activeSection === 'logs' && (
+              <div className="flex flex-col gap-3">
+                <div className="bg-white rounded-2xl border border-slate-300 p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        'ALL',
+                        'LAUNCHER',
+                        'ZALO',
+                        'YOUTUBE',
+                        'CAMERA',
+                        'SETTINGS',
+                        'CLOUD',
+                        'DEVICE',
+                      ] as const
+                    ).map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setLogFilter(cat)}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                          logFilter === cat
+                            ? 'bg-slate-900 text-white'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {cat === 'ALL' ? 'Tất cả' : cat}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onClearLogs}
+                    className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200 cursor-pointer"
+                  >
+                    Xóa nhật ký
+                  </button>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-300 overflow-hidden shadow-sm">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-100 border-b border-slate-300 text-xs font-extrabold text-slate-700">
+                        <th className="py-2.5 px-3.5 w-44">Thời gian</th>
+                        <th className="py-2.5 px-3.5 w-24">Phân hệ</th>
+                        <th className="py-2.5 px-3.5">Chi tiết thao tác</th>
+                        <th className="py-2.5 px-3.5 w-28 text-right">Thời gian giữ</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 text-xs sm:text-sm">
+                      {filteredLogs.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={4}
+                            className="py-8 text-center text-slate-500 font-medium"
+                          >
+                            Chưa có thao tác nào được ghi lại.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredLogs.map((entry) => (
+                          <tr key={entry.id} className="hover:bg-slate-50">
+                            <td className="py-2 px-3.5 font-mono-tabular text-xs font-semibold text-slate-600 whitespace-nowrap">
+                              {entry.timestamp}
+                            </td>
+                            <td className="py-2 px-3.5 text-xs font-extrabold text-slate-800">
+                              {entry.category}
+                            </td>
+                            <td className="py-2 px-3.5 font-medium text-slate-900">
+                              {entry.detail}
+                            </td>
+                            <td className="py-2 px-3.5 text-right font-mono-tabular text-xs font-semibold text-slate-600">
+                              {entry.holdDurationMs !== undefined &&
+                              entry.holdDurationMs > 0
+                                ? `${(entry.holdDurationMs / 1000).toFixed(2)}s`
+                                : '—'}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

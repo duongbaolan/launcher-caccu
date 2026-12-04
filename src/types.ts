@@ -40,7 +40,18 @@ export interface Contact {
   cardColor: string;
   textColor: string;
   isUnknown?: boolean;
+  cropZoom?: number;
+  cropX?: number;
+  cropY?: number;
   sampleCaptions: string[];
+}
+
+export interface FriendRequest {
+  id: string;
+  name: string;
+  avatar: string;
+  note: string;
+  timeLabel: string;
 }
 
 export interface MissedCallState {
@@ -65,6 +76,7 @@ export interface YouTubeTopic {
   title: string;
   keywords: string;
   color: string;
+  textColor?: string;
   icon: TopicIconType;
 }
 
@@ -74,6 +86,7 @@ export interface YouTubeVideo {
   title: string;
   channel: string;
   duration: string;
+  durationSeconds: number;
   accentColor: string;
   thumbnailUrl?: string;
   scriptLines: string[];
@@ -102,4 +115,11 @@ export interface ActivityLogEntry {
   category: ActivityCategory;
   detail: string;
   holdDurationMs?: number;
+}
+
+export interface AccuWeatherSlot {
+  label: string;
+  tempC: number;
+  condition: 'rain' | 'cloudy' | 'sun' | 'moon';
+  summary: string;
 }

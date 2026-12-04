@@ -106,7 +106,7 @@ export const YouTubeListScreen: React.FC<YouTubeListScreenProps> = ({
               <div className="shrink-0 hidden sm:flex items-center gap-2 px-5 py-3 rounded-2xl bg-red-600 text-white font-extrabold shadow border-2 border-red-900">
                 <Play className="w-6 h-6" fill="currentColor" />
                 <span style={{ fontSize: `${Math.min(20, metrics.buttonSubPx + 2)}px` }}>
-                  Xem ngay
+                  XEM NGAY
                 </span>
               </div>
             </AccessibleButton>
@@ -128,7 +128,7 @@ export const YouTubeListScreen: React.FC<YouTubeListScreenProps> = ({
               style={{ width: safeIconPx, height: safeIconPx }}
               strokeWidth={2.75}
             />
-            <span style={{ fontSize: `${safeTextPx}px` }}>Chọn chủ đề</span>
+            <span style={{ fontSize: `${safeTextPx}px` }}>CHỌN CHỦ ĐỀ</span>
           </AccessibleButton>
         }
       />

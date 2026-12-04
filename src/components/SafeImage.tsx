@@ -7,6 +7,9 @@ interface SafeImageProps {
   className?: string;
   fallbackText?: string;
   fallbackBg?: string;
+  cropZoom?: number;
+  cropX?: number;
+  cropY?: number;
 }
 
 export const SafeImage: React.FC<SafeImageProps> = ({
@@ -15,6 +18,9 @@ export const SafeImage: React.FC<SafeImageProps> = ({
   className = '',
   fallbackText,
   fallbackBg = '#334155',
+  cropZoom = 1,
+  cropX = 50,
+  cropY = 50,
 }) => {
   const [hasError, setHasError] = useState(false);
 
@@ -42,6 +48,8 @@ export const SafeImage: React.FC<SafeImageProps> = ({
     );
   }
 
+  const hasCrop = cropZoom !== 1 || cropX !== 50 || cropY !== 50;
+
   return (
     <img
       src={src}
@@ -49,6 +57,15 @@ export const SafeImage: React.FC<SafeImageProps> = ({
       referrerPolicy="no-referrer"
       draggable={false}
       onError={() => setHasError(true)}
+      style={
+        hasCrop
+          ? {
+              objectPosition: `${cropX}% ${cropY}%`,
+              transform: `scale(${cropZoom})`,
+              transformOrigin: `${cropX}% ${cropY}%`,
+            }
+          : undefined
+      }
       className={className}
     />
   );

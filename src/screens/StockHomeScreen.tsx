@@ -13,7 +13,7 @@ export const StockHomeScreen: React.FC<StockHomeScreenProps> = ({
       <div className="flex items-center justify-between">
         <div>
           <div className="text-xs font-semibold text-sky-300">
-            Chế độ Quản trị Android Gốc (Giả lập)
+            Giao diện Android mặc định của máy (Giả lập)
           </div>
           <h1 className="text-2xl font-bold mt-0.5">
             Màn hình chính mặc định của máy tính bảng
@@ -26,7 +26,7 @@ export const StockHomeScreen: React.FC<StockHomeScreenProps> = ({
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg cursor-pointer"
         >
           <Home className="w-4 h-4" />
-          <span>Quay lại An Tâm Launcher (của Ông)</span>
+          <span>MỞ GIAO DIỆN CÁC CỤ</span>
         </button>
       </div>
 
@@ -40,7 +40,7 @@ export const StockHomeScreen: React.FC<StockHomeScreenProps> = ({
           <div className="w-16 h-16 rounded-2xl bg-orange-500 flex items-center justify-center shadow-lg">
             <ShieldCheck className="w-9 h-9 text-white" />
           </div>
-          <span className="text-sm font-bold text-center">An Tâm Launcher</span>
+          <span className="text-sm font-bold text-center">Giao diện Các cụ</span>
         </button>
 
         <div className="flex flex-col items-center gap-2 p-4 rounded-2xl bg-white/5 opacity-70">
@@ -66,7 +66,7 @@ export const StockHomeScreen: React.FC<StockHomeScreenProps> = ({
       </div>
 
       <p className="text-center text-xs text-slate-300">
-        Bấm vào biểu tượng &ldquo;An Tâm Launcher&rdquo; để kích hoạt lại giao diện tối giản cho Ông.
+        Bấm vào biểu tượng &ldquo;Giao diện Các cụ&rdquo; hoặc bật lại từ Cổng hỗ trợ từ xa để quay lại màn hình đơn giản.
       </p>
     </div>
   );

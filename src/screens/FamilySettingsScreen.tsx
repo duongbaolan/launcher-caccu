@@ -2,13 +2,15 @@ import React, { useState } from 'react';
 import {
   Activity,
   ArrowLeft,
+  Check,
   CheckCircle2,
   Cloud,
+  Columns2,
+  Columns3,
   Crown,
   Edit3,
-  Eraser,
   Globe,
-  LayoutGrid,
+  KeyRound,
   LogOut,
   Palette,
   Plus,
@@ -16,19 +18,23 @@ import {
   Sliders,
   Trash2,
   Upload,
+  UserPlus,
   Users,
+  X,
   Youtube,
 } from 'lucide-react';
 import { SafeImage } from '../components/SafeImage';
 import {
   ASSET_IMAGES,
   CARD_COLOR_PALETTE,
+  DEFAULT_LAUNCHER_NAME,
   SIZE_CONFIGS,
 } from '../data/initialData';
 import {
   ActivityCategory,
   ActivityLogEntry,
   Contact,
+  FriendRequest,
   SizeLevel,
   TopicIconType,
   YouTubeTopic,
@@ -41,52 +47,66 @@ interface FamilySettingsScreenProps {
   deviceDisplayName: string;
   lastSyncedAt: string;
   showUnknownContacts: boolean;
+  zaloColumns: 2 | 3;
+  allowElderlyAcceptFriendRequest: boolean;
+  friendRequests: FriendRequest[];
   contacts: Contact[];
   youtubeTopics: YouTubeTopic[];
   activityLogs: ActivityLogEntry[];
   onChangeSizeLevel: (level: SizeLevel) => void;
   onChangeDeviceDisplayName: (name: string) => void;
+  onChangePinCode: (newPin: string) => void;
+  onTestPinModal: () => void;
   onSyncCloud: () => void;
   onOpenCloudSimulator: () => void;
   onExitToStockHome: () => void;
   onBackToElderlyHome: () => void;
   onToggleUnknownContacts: (value: boolean) => void;
+  onChangeZaloColumns: (cols: 2 | 3) => void;
+  onToggleAllowElderlyFriendAccept: (value: boolean) => void;
+  onSimulateNewFriendRequest: () => void;
+  onAcceptFriendRequest: (req: FriendRequest) => void;
+  onDeclineFriendRequest: (req: FriendRequest) => void;
   onSaveContact: (contact: Contact) => void;
   onDeleteContact: (id: string) => void;
   onResetContactColors: () => void;
   onSaveTopic: (topic: YouTubeTopic) => void;
   onDeleteTopic: (id: string) => void;
+  onResetTopicColors: () => void;
   onClearLogs: () => void;
 }
-
-const PRESET_AVATARS = [
-  { label: 'Con gái Lan', url: ASSET_IMAGES.daughterLan },
-  { label: 'Con trai Minh', url: ASSET_IMAGES.sonMinh },
-  { label: 'Cháu Bo', url: ASSET_IMAGES.grandsonBo },
-  { label: 'Cháu Bống', url: ASSET_IMAGES.granddaughterBong },
-  { label: 'Không ảnh', url: '' },
-];
 
 export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
   sizeLevel,
   deviceDisplayName,
   lastSyncedAt,
   showUnknownContacts,
+  zaloColumns,
+  allowElderlyAcceptFriendRequest,
+  friendRequests,
   contacts,
   youtubeTopics,
   activityLogs,
   onChangeSizeLevel,
   onChangeDeviceDisplayName,
+  onChangePinCode,
+  onTestPinModal,
   onSyncCloud,
   onOpenCloudSimulator,
   onExitToStockHome,
   onBackToElderlyHome,
   onToggleUnknownContacts,
+  onChangeZaloColumns,
+  onToggleAllowElderlyFriendAccept,
+  onSimulateNewFriendRequest,
+  onAcceptFriendRequest,
+  onDeclineFriendRequest,
   onSaveContact,
   onDeleteContact,
   onResetContactColors,
   onSaveTopic,
   onDeleteTopic,
+  onResetTopicColors,
   onClearLogs,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('ui');
@@ -94,24 +114,73 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
   const [editingTopic, setEditingTopic] = useState<YouTubeTopic | null>(null);
   const [logFilter, setLogFilter] = useState<ActivityCategory | 'ALL'>('ALL');
 
+  // PIN change local form (does not display old PIN; requires typing new PIN twice)
+  const [newPinInput, setNewPinInput] = useState('');
+  const [confirmPinInput, setConfirmPinInput] = useState('');
+  const [pinNotice, setPinNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null
+  );
+
   const currentMetrics = SIZE_CONFIGS[sizeLevel];
 
-  const getFirstUnusedPaletteColor = () => {
+  const getFirstUnusedContactColor = () => {
     const used = new Set(contacts.map((c) => c.cardColor));
     const available = CARD_COLOR_PALETTE.find((p) => !used.has(p.bg));
-    return available || CARD_COLOR_PALETTE[contacts.length % CARD_COLOR_PALETTE.length];
+    return (
+      available || CARD_COLOR_PALETTE[contacts.length % CARD_COLOR_PALETTE.length]
+    );
+  };
+
+  const getFirstUnusedTopicColor = () => {
+    const used = new Set(youtubeTopics.map((t) => t.color));
+    const available = CARD_COLOR_PALETTE.find((p) => !used.has(p.bg));
+    return (
+      available ||
+      CARD_COLOR_PALETTE[youtubeTopics.length % CARD_COLOR_PALETTE.length]
+    );
+  };
+
+  const handleLauncherNameBlur = () => {
+    if (deviceDisplayName === '') {
+      onChangeDeviceDisplayName(DEFAULT_LAUNCHER_NAME);
+    }
+  };
+
+  const handlePinSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{4}$/.test(newPinInput)) {
+      setPinNotice({ type: 'err', text: 'Mã PIN mới phải gồm đúng 4 chữ số.' });
+      return;
+    }
+    if (newPinInput !== confirmPinInput) {
+      setPinNotice({
+        type: 'err',
+        text: 'Hai lần nhập mã PIN mới chưa trùng khớp. Vui lòng nhập lại.',
+      });
+      return;
+    }
+    onChangePinCode(newPinInput);
+    setNewPinInput('');
+    setConfirmPinInput('');
+    setPinNotice({
+      type: 'ok',
+      text: 'Đã lưu mã PIN mới thành công. Bấm "Kiểm thử nhập PIN" để thử mở khóa.',
+    });
   };
 
   const handleStartNewContact = () => {
-    const colorPick = getFirstUnusedPaletteColor();
+    const colorPick = getFirstUnusedContactColor();
     setEditingContact({
       id: `c-${Date.now()}`,
       name: '',
-      relation: 'Người thân',
+      relation: '',
       avatar: ASSET_IMAGES.daughterLan,
       cardColor: colorPick.bg,
       textColor: colorPick.text,
       isUnknown: false,
+      cropZoom: 1,
+      cropX: 50,
+      cropY: 35,
       sampleCaptions: [
         'Bố ơi, con gọi hỏi thăm sức khỏe bố đây ạ!',
         'Bố nhớ uống nước ấm và nghỉ ngơi đầy đủ nhé!',
@@ -125,7 +194,13 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        setEditingContact({ ...editingContact, avatar: reader.result });
+        setEditingContact({
+          ...editingContact,
+          avatar: reader.result,
+          cropZoom: 1,
+          cropX: 50,
+          cropY: 50,
+        });
       }
     };
     reader.readAsDataURL(file);
@@ -137,17 +212,19 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
     onSaveContact({
       ...editingContact,
       name: editingContact.name.trim(),
-      relation: editingContact.relation.trim() || 'Gia đình',
+      relation: editingContact.relation.trim(),
     });
     setEditingContact(null);
   };
 
   const handleStartNewTopic = () => {
+    const colorPick = getFirstUnusedTopicColor();
     setEditingTopic({
       id: `t-${Date.now()}`,
       title: '',
       keywords: '',
-      color: CARD_COLOR_PALETTE[1].bg,
+      color: colorPick.bg,
+      textColor: colorPick.text,
       icon: 'music',
     });
   };
@@ -182,7 +259,7 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
             <span>Về màn hình của Ông</span>
           </button>
           <h1 className="text-lg font-extrabold tracking-tight">
-            Cài Đặt Của Con Cháu
+            CÀI ĐẶT TẠI CHỖ
           </h1>
         </div>
 
@@ -195,9 +272,9 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
       {/* 4 Tabs Navigation */}
       <nav className="shrink-0 bg-white border-b border-slate-300 px-5 pt-2 flex items-center gap-2 overflow-x-auto">
         {[
-          { id: 'ui', label: '1. Giao diện & Cloud', icon: Sliders },
-          { id: 'contacts', label: '2. Quản lý Contact Zalo', icon: Users },
-          { id: 'youtube', label: '3. Chủ đề YouTube', icon: Youtube },
+          { id: 'ui', label: '1. Chung', icon: Sliders },
+          { id: 'contacts', label: '2. Zalo', icon: Users },
+          { id: 'youtube', label: '3. Youtube', icon: Youtube },
           {
             id: 'logs',
             label: `4. Nhật ký hoạt động (${activityLogs.length})`,
@@ -226,7 +303,7 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
 
       {/* Tab Body */}
       <div className="flex-1 overflow-y-auto p-5">
-        {/* TAB 1: UI SIZE LEVELS (1-5), CUSTOM DEVICE NAME & CLOUD SYNC */}
+        {/* TAB 1: CHUNG */}
         {activeTab === 'ui' && (
           <div className="max-w-4xl mx-auto flex flex-col gap-5">
             {/* Custom Top Status Bar Display Name */}
@@ -235,32 +312,17 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                 Tên hiển thị trên thanh trạng thái phía trên
               </h2>
               <p className="text-xs text-slate-600 mt-0.5 mb-3">
-                Có thể đổi sang tên bất kỳ (ví dụ: &ldquo;Máy của Ông Nội&rdquo;) hoặc xóa trống hoàn toàn để ẩn tên trên thanh trên.
+                Gõ dấu cách để bỏ trống tên hiển thị. Nếu xóa hết ký tự, hệ thống sẽ tự đặt lại mặc định &ldquo;{DEFAULT_LAUNCHER_NAME}&rdquo;.
               </p>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <input
-                  type="text"
-                  value={deviceDisplayName}
-                  onChange={(e) => onChangeDeviceDisplayName(e.target.value)}
-                  placeholder="Để trống nếu muốn ẩn tên trên thanh trạng thái..."
-                  className="flex-1 min-w-[240px] px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-900"
-                />
-                <button
-                  type="button"
-                  onClick={() => onChangeDeviceDisplayName('')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold cursor-pointer"
-                >
-                  <Eraser className="w-4 h-4" />
-                  <span>Xóa trống (ẩn tên)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeDeviceDisplayName('An Tâm Tablet 9.7"')}
-                  className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 text-xs font-bold cursor-pointer"
-                >
-                  Khôi phục mặc định
-                </button>
-              </div>
+              <input
+                type="text"
+                value={deviceDisplayName}
+                onChange={(e) => onChangeDeviceDisplayName(e.target.value)}
+                onBlur={handleLauncherNameBlur}
+                title="Gõ dấu cách để bỏ trống tên hiển thị"
+                placeholder="Gõ dấu cách để bỏ trống tên hiển thị"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-900"
+              />
             </section>
 
             {/* 5-Level Size Selector */}
@@ -268,7 +330,7 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <div>
                   <h2 className="text-lg font-extrabold text-slate-900">
-                    Kích thước nút bấm, icon &amp; chữ toàn ứng dụng (5 mức độ)
+                    Kích thước nút bấm &amp; chữ
                   </h2>
                   <p className="text-sm text-slate-600">
                     Thay đổi có hiệu lực ngay lập tức trên Home, Zalo, YouTube và Camera.
@@ -313,39 +375,84 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                   );
                 })}
               </div>
-
-              {/* Instant Live Preview */}
-              <div className="mt-5 p-4 rounded-2xl bg-slate-100 border border-slate-300 flex items-center justify-between gap-4">
-                <div>
-                  <div className="text-xs font-bold text-slate-500 mb-1">
-                    Xem trước kích thước thực tế ({currentMetrics.description}):
-                  </div>
-                  <div
-                    style={{ fontSize: `${currentMetrics.headingPx}px` }}
-                    className="font-extrabold text-slate-950 leading-tight"
-                  >
-                    Cỡ tiêu đề mẫu: Chúc Ông mạnh khỏe
-                  </div>
-                </div>
-                <div
-                  style={{
-                    minHeight: `${currentMetrics.navButtonHeightPx}px`,
-                    fontSize: `${currentMetrics.buttonTextPx}px`,
-                  }}
-                  className="px-5 py-2 rounded-2xl bg-emerald-700 text-white font-extrabold flex items-center gap-2 shrink-0 shadow"
-                >
-                  <LayoutGrid
-                    style={{
-                      width: currentMetrics.buttonIconPx,
-                      height: currentMetrics.buttonIconPx,
-                    }}
-                  />
-                  <span>Nút mẫu</span>
-                </div>
-              </div>
             </section>
 
-            {/* Cloud Sync, Cloud Web Portal Simulator & System Launcher Actions */}
+            {/* Change PIN: Does NOT show old PIN; requires typing new PIN twice */}
+            <section className="bg-white rounded-2xl border border-slate-300 p-5 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="w-5 h-5 text-blue-700" />
+                  <h2 className="text-base font-extrabold text-slate-900">
+                    Đổi mã PIN vào Cài đặt
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={onTestPinModal}
+                  className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer"
+                >
+                  Kiểm thử nhập PIN
+                </button>
+              </div>
+
+              <form
+                onSubmit={handlePinSave}
+                className="flex flex-wrap items-end gap-3"
+              >
+                <div className="flex-1 min-w-[160px]">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Mã PIN mới (4 chữ số)
+                  </label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={newPinInput}
+                    onChange={(e) => {
+                      setNewPinInput(e.target.value.replace(/\D/g, ''));
+                      setPinNotice(null);
+                    }}
+                    placeholder="Nhập 4 số mới"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono-tabular font-bold"
+                  />
+                </div>
+                <div className="flex-1 min-w-[160px]">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Nhập lại mã PIN mới
+                  </label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={confirmPinInput}
+                    onChange={(e) => {
+                      setConfirmPinInput(e.target.value.replace(/\D/g, ''));
+                      setPinNotice(null);
+                    }}
+                    placeholder="Nhập lại 4 số mới"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono-tabular font-bold"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm cursor-pointer"
+                >
+                  Lưu mã PIN
+                </button>
+              </form>
+
+              {pinNotice && (
+                <div
+                  className={`mt-2.5 text-xs font-bold ${
+                    pinNotice.type === 'ok' ? 'text-emerald-700' : 'text-rose-600'
+                  }`}
+                >
+                  {pinNotice.text}
+                </div>
+              )}
+            </section>
+
+            {/* Cloud Sync & Exit Launcher */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <section className="bg-white rounded-2xl border border-slate-300 p-5 shadow-sm flex flex-col justify-between gap-4">
                 <div>
@@ -354,7 +461,7 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                     <span>Đã đồng bộ cấu hình từ Cloud</span>
                   </div>
                   <p className="text-sm text-slate-600 mt-1.5">
-                    Cài đặt danh bạ, cỡ chữ và chủ đề YouTube được sao lưu và tự động nhận đẩy xuống từ Website Cloud. Lần đồng bộ cuối:{' '}
+                    Lần đồng bộ cuối:{' '}
                     <span className="font-mono-tabular font-semibold">{lastSyncedAt}</span>.
                   </p>
                 </div>
@@ -373,64 +480,104 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                     className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-800 hover:bg-sky-900 text-white font-bold text-sm cursor-pointer"
                   >
                     <Globe className="w-4 h-4" />
-                    <span>Mở Website Cấu hình từ xa (Cloud)</span>
+                    <span>Mở Cổng hỗ trợ từ xa (Cloud)</span>
                   </button>
                 </div>
               </section>
 
               <section className="bg-white rounded-2xl border border-slate-300 p-5 shadow-sm flex flex-col justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2 text-slate-900 font-extrabold">
-                    <LogOut className="w-5 h-5 text-rose-600" />
-                    <span>Thoát Launcher dành cho người cao tuổi</span>
-                  </div>
-                  <p className="text-sm text-slate-600 mt-1.5">
-                    Giả lập thoát khỏi An Tâm Launcher để quay về giao diện Home Android gốc của máy tính bảng khi con cháu cần đăng nhập YouTube Premium hoặc sửa máy.
-                  </p>
+                <div className="flex items-center gap-2 text-slate-900 font-extrabold">
+                  <LogOut className="w-5 h-5 text-rose-600" />
+                  <span>Hệ thống máy tính bảng</span>
                 </div>
                 <button
                   type="button"
                   onClick={onExitToStockHome}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
-                  <span>Thoát về Home gốc của máy</span>
+                  <span>Thoát &ldquo;Giao diện Các Cụ&rdquo;</span>
                 </button>
               </section>
             </div>
           </div>
         )}
 
-        {/* TAB 2: MANAGE ZALO CONTACTS */}
+        {/* TAB 2: ZALO */}
         {activeTab === 'contacts' && (
           <div className="max-w-5xl mx-auto flex flex-col gap-4">
-            <div className="bg-white rounded-2xl border border-slate-300 p-4 flex flex-wrap items-center justify-between gap-3">
-              <label className="flex items-center gap-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={showUnknownContacts}
-                  onChange={(e) => onToggleUnknownContacts(e.target.checked)}
-                  className="w-5 h-5 accent-blue-600 cursor-pointer"
-                />
+            {/* Separate Card 1: Unknown Contact Toggle & 2/3-Column Layout Selector */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bg-white rounded-2xl border border-slate-300 p-4 flex items-center">
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showUnknownContacts}
+                    onChange={(e) => onToggleUnknownContacts(e.target.checked)}
+                    className="w-5 h-5 accent-blue-600 cursor-pointer shrink-0"
+                  />
+                  <div>
+                    <div className="text-sm font-extrabold text-slate-900">
+                      Hiển thị contact lạ
+                    </div>
+                    <div className="text-xs text-slate-600">
+                      Khi tắt, chỉ hiện danh sách người thân quen trên Zalo.
+                    </div>
+                  </div>
+                </label>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-300 p-4 flex items-center justify-between gap-3">
                 <div>
                   <div className="text-sm font-extrabold text-slate-900">
-                    Hiển thị contact lạ / số ngoài gia đình trong Zalo
+                    Bố cục danh sách liên hệ
                   </div>
                   <div className="text-xs text-slate-600">
-                    Khi tắt, Ông chỉ nhìn thấy thẻ của con cháu trong gia đình để tránh gọi nhầm số lạ.
+                    Chọn hiển thị 2 hoặc 3 ô trên mỗi hàng
                   </div>
                 </div>
-              </label>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onChangeZaloColumns(2)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${
+                      zaloColumns === 2
+                        ? 'bg-blue-600 text-white border-blue-700'
+                        : 'bg-slate-50 text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    <Columns2 className="w-4 h-4" />
+                    <span>2 cột</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeZaloColumns(3)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${
+                      zaloColumns === 3
+                        ? 'bg-blue-600 text-white border-blue-700'
+                        : 'bg-slate-50 text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    <Columns3 className="w-4 h-4" />
+                    <span>3 cột</span>
+                  </button>
+                </div>
+              </div>
+            </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+            {/* Separate Card 2: Reset Default Colors & Add New Contact */}
+            <div className="bg-white rounded-2xl border border-slate-300 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-sm font-extrabold text-slate-900">
+                Quản lý danh bạ ({contacts.length} liên hệ)
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={onResetContactColors}
                   className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm cursor-pointer"
-                  title="Tự động gán lại màu nền thẻ không trùng nhau cho toàn bộ danh bạ"
                 >
                   <Palette className="w-4 h-4" />
-                  <span>Đặt lại màu contact</span>
+                  <span>Đặt lại màu mặc định</span>
                 </button>
 
                 <button
@@ -442,6 +589,94 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                   <span>Thêm người liên hệ mới</span>
                 </button>
               </div>
+            </div>
+
+            {/* Separate Card 3: Friend Request Notification Cards (Avatar + Name + Vertical Chấp nhận/Từ chối) & Checkbox directly below */}
+            <div className="bg-white rounded-2xl border border-slate-300 p-4 flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="text-sm font-extrabold text-slate-900">
+                  Lời mời kết bạn mới ({friendRequests.length})
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onSimulateNewFriendRequest}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>Giả lập lời mời kết bạn mới</span>
+                </button>
+              </div>
+
+              {friendRequests.length > 0 ? (
+                <div className="flex flex-col gap-3">
+                  {friendRequests.map((req) => (
+                    <div
+                      key={req.id}
+                      className="w-full rounded-2xl bg-sky-50 border border-sky-200 p-3.5 flex items-center justify-between gap-4"
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                        <div className="w-16 h-16 rounded-xl overflow-hidden border-2 border-white shadow shrink-0 bg-sky-700">
+                          <SafeImage
+                            src={req.avatar}
+                            alt={req.name}
+                            fallbackBg="#0369A1"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm sm:text-base font-extrabold text-slate-900 break-words whitespace-normal leading-snug">
+                            {req.name}
+                          </div>
+                          <div className="text-xs text-slate-600 mt-0.5 break-words whitespace-normal">
+                            {req.note}
+                          </div>
+                          <div className="text-[11px] font-semibold text-sky-800 mt-0.5">
+                            {req.timeLabel}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Stacked Vertically: Chấp nhận & Từ chối */}
+                      <div className="flex flex-col gap-1.5 shrink-0 min-w-[124px]">
+                        <button
+                          type="button"
+                          onClick={() => onAcceptFriendRequest(req)}
+                          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                          <span>Chấp nhận</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeclineFriendRequest(req)}
+                          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-600 hover:bg-slate-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5 shrink-0" />
+                          <span>Từ chối</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-xs text-slate-500">
+                  Hiện không có lời mời kết bạn nào đang chờ duyệt.
+                </div>
+              )}
+
+              {/* Checkbox placed right below the new friend request notification card(s) */}
+              <label className="flex items-center gap-2.5 pt-2 border-t border-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allowElderlyAcceptFriendRequest}
+                  onChange={(e) => onToggleAllowElderlyFriendAccept(e.target.checked)}
+                  className="w-5 h-5 accent-blue-600 cursor-pointer"
+                />
+                <span className="text-sm font-extrabold text-slate-900">
+                  Cho phép cụ tự chấp nhận kết bạn
+                </span>
+              </label>
             </div>
 
             {editingContact && (
@@ -475,7 +710,7 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Ghi chú quản lý (cho Con Cháu)
+                      Ghi chú contact
                     </label>
                     <input
                       type="text"
@@ -486,56 +721,110 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                           relation: e.target.value,
                         })
                       }
-                      placeholder="Ví dụ: Con trai út · Đà Nẵng"
+                      placeholder="Để trống nếu không cần ghi chú..."
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
                     />
                   </div>
                 </div>
 
-                {/* Avatar Customization */}
+                {/* Avatar Upload + Crop Editor & Button Color */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Chọn ảnh đại diện mẫu hoặc tải ảnh lên
-                    </label>
-                    <div className="flex flex-wrap gap-2 mb-2">
-                      {PRESET_AVATARS.map((preset) => (
-                        <button
-                          key={preset.label}
-                          type="button"
-                          onClick={() =>
+                  <div className="flex flex-col gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Ảnh đại diện (1:1) &amp; Cắt khung hình
+                      </label>
+                      <div className="flex items-center gap-4">
+                        <div className="w-24 h-24 rounded-2xl overflow-hidden border-2 border-slate-400 shrink-0 bg-slate-200">
+                          <SafeImage
+                            src={editingContact.avatar}
+                            alt={editingContact.name || 'Ảnh đại diện'}
+                            fallbackBg={editingContact.cardColor}
+                            cropZoom={editingContact.cropZoom ?? 1}
+                            cropX={editingContact.cropX ?? 50}
+                            cropY={editingContact.cropY ?? 35}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+
+                        <div className="flex-1 flex flex-col gap-2">
+                          <label className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-slate-800 cursor-pointer">
+                            <Upload className="w-4 h-4" />
+                            <span>Tải ảnh từ máy</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={handleAvatarFileUpload}
+                              className="hidden"
+                            />
+                          </label>
+
+                          <div className="text-[11px] font-bold text-slate-600">
+                            Phóng to crop: {(editingContact.cropZoom ?? 1).toFixed(1)}x
+                          </div>
+                          <input
+                            type="range"
+                            min={1}
+                            max={2.5}
+                            step={0.1}
+                            value={editingContact.cropZoom ?? 1}
+                            onChange={(e) =>
+                              setEditingContact({
+                                ...editingContact,
+                                cropZoom: Number(e.target.value),
+                              })
+                            }
+                            className="w-full accent-blue-600 cursor-pointer"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                          Vị trí ngang: {editingContact.cropX ?? 50}%
+                        </label>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={editingContact.cropX ?? 50}
+                          onChange={(e) =>
                             setEditingContact({
                               ...editingContact,
-                              avatar: preset.url,
+                              cropX: Number(e.target.value),
                             })
                           }
-                          className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
-                            editingContact.avatar === preset.url
-                              ? 'border-blue-600 bg-blue-50 text-blue-800'
-                              : 'border-slate-300 bg-slate-50 text-slate-700'
-                          }`}
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
+                          className="w-full accent-blue-600 cursor-pointer"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                          Vị trí dọc: {editingContact.cropY ?? 35}%
+                        </label>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={editingContact.cropY ?? 35}
+                          onChange={(e) =>
+                            setEditingContact({
+                              ...editingContact,
+                              cropY: Number(e.target.value),
+                            })
+                          }
+                          className="w-full accent-blue-600 cursor-pointer"
+                        />
+                      </div>
                     </div>
-                    <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-bold text-slate-800 cursor-pointer">
-                      <Upload className="w-4 h-4" />
-                      <span>Tải ảnh từ máy</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleAvatarFileUpload}
-                        className="hidden"
-                      />
-                    </label>
                   </div>
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Màu nền thẻ (tự động tránh trùng, hoặc tùy chỉnh thủ công)
+                      Màu nút (20 màu đậm tối &amp; tươi sáng)
                     </label>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-1.5">
                       {CARD_COLOR_PALETTE.map((c) => (
                         <button
                           key={c.bg}
@@ -549,27 +838,35 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                           }
                           title={c.name}
                           style={{ backgroundColor: c.bg }}
-                          className={`w-9 h-9 rounded-xl border-2 cursor-pointer ${
+                          className={`w-8 h-8 rounded-lg border-2 cursor-pointer flex items-center justify-center ${
                             editingContact.cardColor === c.bg
-                              ? 'border-amber-300 ring-2 ring-slate-900 scale-110'
+                              ? 'border-slate-900 ring-2 ring-amber-400 scale-110'
                               : 'border-black/20'
                           }`}
-                        />
+                        >
+                          {editingContact.cardColor === c.bg && (
+                            <Check
+                              className="w-4 h-4"
+                              style={{ color: c.text }}
+                              strokeWidth={3}
+                            />
+                          )}
+                        </button>
                       ))}
                     </div>
                     <label className="flex items-center gap-2 mt-3 text-xs font-bold text-slate-700 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={Boolean(editingContact.isUnknown)}
+                        checked={!editingContact.isUnknown}
                         onChange={(e) =>
                           setEditingContact({
                             ...editingContact,
-                            isUnknown: e.target.checked,
+                            isUnknown: !e.target.checked,
                           })
                         }
                         className="w-4 h-4 accent-blue-600"
                       />
-                      <span>Đánh dấu là Contact lạ (ngoài gia đình)</span>
+                      <span>Đánh dấu là Người thân</span>
                     </label>
                   </div>
                 </div>
@@ -608,6 +905,9 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                         src={c.avatar}
                         alt={c.name}
                         fallbackBg={c.cardColor}
+                        cropZoom={c.cropZoom}
+                        cropX={c.cropX}
+                        cropY={c.cropY}
                         className="w-full h-full object-cover"
                       />
                     </div>
@@ -616,14 +916,15 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                         {c.name}
                       </div>
                       <div className="text-xs text-slate-600 truncate">
-                        {c.relation} · {c.isUnknown ? 'Contact lạ' : 'Gia đình'}
+                        {c.relation ? `${c.relation} · ` : ''}
+                        {c.isUnknown ? 'Contact lạ' : 'Người thân'}
                       </div>
                       <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-slate-500">
                         <span
                           style={{ backgroundColor: c.cardColor }}
                           className="w-3.5 h-3.5 rounded-full inline-block border border-black/15"
                         />
-                        <span>Màu nền thẻ</span>
+                        <span>Màu nút</span>
                       </div>
                     </div>
                   </div>
@@ -654,10 +955,10 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
           </div>
         )}
 
-        {/* TAB 3: MANAGE YOUTUBE TOPICS + PREMIUM LOGIN MECHANISM NOTE */}
+        {/* TAB 3: YOUTUBE */}
         {activeTab === 'youtube' && (
           <div className="max-w-4xl mx-auto flex flex-col gap-4">
-            {/* Explicit Note on YouTube Premium Account Mechanism */}
+            {/* YouTube Premium Mechanism Note */}
             <div className="bg-amber-50 rounded-2xl border border-amber-300 p-4 flex items-start gap-3">
               <div className="p-2 rounded-xl bg-amber-200/70 text-amber-800 shrink-0 mt-0.5">
                 <Crown className="w-5 h-5" />
@@ -667,29 +968,34 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                   Cơ chế tài khoản YouTube Premium (Không quảng cáo)
                 </div>
                 <p className="text-xs sm:text-sm text-amber-900 mt-1 leading-relaxed">
-                  Tài khoản <strong>YouTube Premium</strong> được con cháu đăng nhập sẵn từ{' '}
-                  <strong>giao diện Home mặc định của máy (Android gốc)</strong>. Khi chuyển sang giao diện An Tâm Launcher này, ứng dụng tự động giữ nguyên trạng thái đã đăng nhập (hiển thị avatar tài khoản ở góc trên YouTube) để Ông xem video liền mạch không bị quảng cáo làm phiền.
+                  Tài khoản <strong>YouTube Premium</strong> được đăng nhập sẵn từ{' '}
+                  <strong>giao diện Home mặc định của máy</strong>. Khi dùng &ldquo;{DEFAULT_LAUNCHER_NAME}&rdquo;, trạng thái đăng nhập được giữ nguyên để xem video không quảng cáo.
                 </p>
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-300 p-4 flex items-center justify-between gap-4">
-              <div>
-                <h2 className="text-base font-extrabold text-slate-900">
-                  Các nút chủ đề ghim sẵn trên YouTube của Ông
-                </h2>
-                <p className="text-xs text-slate-600">
-                  Thêm hoặc sửa từ khóa để Ông chỉ cần bấm 1 nút là xem đúng chương trình yêu thích.
-                </p>
+            <div className="bg-white rounded-2xl border border-slate-300 p-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-base font-extrabold text-slate-900">
+                Chủ đề Youtube ({youtubeTopics.length})
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onResetTopicColors}
+                  className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm cursor-pointer"
+                >
+                  <Palette className="w-4 h-4" />
+                  <span>Đặt lại màu mặc định</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStartNewTopic}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm cursor-pointer shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Thêm chủ đề mới</span>
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleStartNewTopic}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm cursor-pointer shrink-0"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Thêm chủ đề mới</span>
-              </button>
             </div>
 
             {editingTopic && (
@@ -698,7 +1004,7 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                 className="bg-white rounded-2xl border-2 border-red-500 p-5 shadow-md flex flex-col gap-4"
               >
                 <h3 className="text-base font-extrabold text-slate-900">
-                  Chỉnh sửa / Thêm Chủ đề YouTube
+                  Chỉnh sửa / Thêm Chủ đề Youtube
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -762,23 +1068,36 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Màu nút bấm
+                      Màu nút (20 màu đậm tối &amp; tươi sáng)
                     </label>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-1.5">
                       {CARD_COLOR_PALETTE.map((c) => (
                         <button
                           key={c.bg}
                           type="button"
                           onClick={() =>
-                            setEditingTopic({ ...editingTopic, color: c.bg })
+                            setEditingTopic({
+                              ...editingTopic,
+                              color: c.bg,
+                              textColor: c.text,
+                            })
                           }
+                          title={c.name}
                           style={{ backgroundColor: c.bg }}
-                          className={`w-9 h-9 rounded-xl border-2 cursor-pointer ${
+                          className={`w-8 h-8 rounded-lg border-2 cursor-pointer flex items-center justify-center ${
                             editingTopic.color === c.bg
-                              ? 'border-amber-300 ring-2 ring-slate-900 scale-110'
+                              ? 'border-slate-900 ring-2 ring-amber-400 scale-110'
                               : 'border-black/20'
                           }`}
-                        />
+                        >
+                          {editingTopic.color === c.bg && (
+                            <Check
+                              className="w-4 h-4"
+                              style={{ color: c.text }}
+                              strokeWidth={3}
+                            />
+                          )}
+                        </button>
                       ))}
                     </div>
                   </div>
@@ -811,14 +1130,14 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                   <div className="flex items-center gap-3 min-w-0">
                     <div
                       style={{ backgroundColor: topic.color }}
-                      className="w-10 h-10 rounded-xl shrink-0"
+                      className="w-10 h-10 rounded-xl shrink-0 border border-black/15"
                     />
                     <div className="min-w-0">
                       <div className="font-extrabold text-slate-900 truncate">
                         {topic.title}
                       </div>
                       <div className="text-xs text-slate-500 truncate">
-                        Từ khóa: {topic.keywords}
+                        {topic.keywords}
                       </div>
                     </div>
                   </div>
@@ -849,27 +1168,36 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
           </div>
         )}
 
-        {/* TAB 4: REAL-TIME ACTIVITY LOG */}
+        {/* TAB 4: NHẬT KÝ HOẠT ĐỘNG */}
         {activeTab === 'logs' && (
           <div className="max-w-5xl mx-auto flex flex-col gap-4">
             <div className="bg-white rounded-2xl border border-slate-300 p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-1.5">
-                {(['ALL', 'LAUNCHER', 'ZALO', 'YOUTUBE', 'CAMERA', 'SETTINGS', 'CLOUD', 'DEVICE'] as const).map(
-                  (cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setLogFilter(cat)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
-                        logFilter === cat
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
-                    >
-                      {cat === 'ALL' ? 'Tất cả' : cat}
-                    </button>
-                  )
-                )}
+                {(
+                  [
+                    'ALL',
+                    'LAUNCHER',
+                    'ZALO',
+                    'YOUTUBE',
+                    'CAMERA',
+                    'SETTINGS',
+                    'CLOUD',
+                    'DEVICE',
+                  ] as const
+                ).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setLogFilter(cat)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                      logFilter === cat
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {cat === 'ALL' ? 'Tất cả' : cat}
+                  </button>
+                ))}
               </div>
 
               <button
@@ -885,7 +1213,7 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-100 border-b border-slate-300 text-xs font-extrabold text-slate-700">
-                    <th className="py-3 px-4 w-28">Thời gian</th>
+                    <th className="py-3 px-4 w-44">Thời gian</th>
                     <th className="py-3 px-4 w-28">Phân hệ</th>
                     <th className="py-3 px-4">Chi tiết thao tác</th>
                     <th className="py-3 px-4 w-32 text-right">Thời gian giữ</th>
@@ -904,7 +1232,7 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                   ) : (
                     filteredLogs.map((entry) => (
                       <tr key={entry.id} className="hover:bg-slate-50">
-                        <td className="py-2.5 px-4 font-mono-tabular text-xs font-semibold text-slate-600">
+                        <td className="py-2.5 px-4 font-mono-tabular text-xs font-semibold text-slate-600 whitespace-nowrap">
                           {entry.timestamp}
                         </td>
                         <td className="py-2.5 px-4 text-xs font-extrabold text-slate-800">
@@ -914,7 +1242,8 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                           {entry.detail}
                         </td>
                         <td className="py-2.5 px-4 text-right font-mono-tabular text-xs font-semibold text-slate-600">
-                          {entry.holdDurationMs !== undefined && entry.holdDurationMs > 0
+                          {entry.holdDurationMs !== undefined &&
+                          entry.holdDurationMs > 0
                             ? `${(entry.holdDurationMs / 1000).toFixed(2)}s`
                             : '—'}
                         </td>
