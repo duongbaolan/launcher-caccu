@@ -134,6 +134,8 @@ export const AccessibleButton: React.FC<AccessibleButtonProps> = ({
     }
   };
 
+  const hasExplicitPosition = /\b(absolute|fixed|sticky|static)\b/.test(className);
+
   return (
     <button
       type="button"
@@ -148,7 +150,9 @@ export const AccessibleButton: React.FC<AccessibleButtonProps> = ({
       onKeyDown={handleKeyDown}
       onKeyUp={handleKeyUp}
       style={style}
-      className={`elderly-touch-target relative cursor-pointer transition-transform duration-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 ${
+      className={`elderly-touch-target ${
+        hasExplicitPosition ? '' : 'relative'
+      } cursor-pointer transition-transform duration-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 ${
         isPressed
           ? `scale-[0.96] brightness-110 ring-4 ring-yellow-300 shadow-inner ${pressedClassName}`
           : 'hover:brightness-105'

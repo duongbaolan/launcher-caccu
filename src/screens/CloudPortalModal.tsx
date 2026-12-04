@@ -6,6 +6,7 @@ import {
   CloudUpload,
   Columns2,
   Columns3,
+  Crown,
   Edit3,
   Globe,
   KeyRound,
@@ -35,6 +36,7 @@ import {
   FriendRequest,
   ScreenId,
   SizeLevel,
+  TopicIconType,
   YouTubeTopic,
 } from '../types';
 
@@ -46,6 +48,7 @@ interface CloudPortalModalProps {
   currentShowUnknown: boolean;
   currentZaloColumns: 2 | 3;
   allowElderlyAcceptFriendRequest: boolean;
+  autoSaveFamilyPhotos: boolean;
   friendRequests: FriendRequest[];
   currentScreen: ScreenId;
   currentContacts: Contact[];
@@ -61,6 +64,7 @@ interface CloudPortalModalProps {
     deviceDisplayName: string;
     showUnknownContacts: boolean;
     zaloColumns: 2 | 3;
+    autoSaveFamilyPhotos: boolean;
     contacts: Contact[];
     youtubeTopics: YouTubeTopic[];
   }) => void;
@@ -75,6 +79,7 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
   currentShowUnknown,
   currentZaloColumns,
   allowElderlyAcceptFriendRequest,
+  autoSaveFamilyPhotos,
   friendRequests,
   currentScreen,
   currentContacts,
@@ -97,6 +102,8 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
     useState<boolean>(currentShowUnknown);
   const [draftZaloColumns, setDraftZaloColumns] =
     useState<2 | 3>(currentZaloColumns);
+  const [draftAutoSaveFamilyPhotos, setDraftAutoSaveFamilyPhotos] =
+    useState<boolean>(autoSaveFamilyPhotos);
   const [draftContacts, setDraftContacts] =
     useState<Contact[]>(currentContacts);
   const [draftTopics, setDraftTopics] =
@@ -109,9 +116,9 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
     null
   );
 
-  // Full Zalo Contact Editor state (parity with Local Settings)
+  // Full Zalo Contact Editor & YouTube Topic Editor state (parity with Local Settings)
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
-  const [newTopicTitle, setNewTopicTitle] = useState('');
+  const [editingTopic, setEditingTopic] = useState<YouTubeTopic | null>(null);
   const [pushedNotice, setPushedNotice] = useState(false);
   const [logFilter, setLogFilter] = useState<ActivityCategory | 'ALL'>('ALL');
 
@@ -150,6 +157,14 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
     return (
       CARD_COLOR_PALETTE.find((p) => !used.has(p.bg)) ||
       CARD_COLOR_PALETTE[draftContacts.length % CARD_COLOR_PALETTE.length]
+    );
+  };
+
+  const getFirstUnusedTopicColor = () => {
+    const used = new Set(draftTopics.map((t) => t.color));
+    return (
+      CARD_COLOR_PALETTE.find((p) => !used.has(p.bg)) ||
+      CARD_COLOR_PALETTE[draftTopics.length % CARD_COLOR_PALETTE.length]
     );
   };
 
@@ -244,6 +259,35 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
     );
   };
 
+  const handleStartNewTopic = () => {
+    const colorPick = getFirstUnusedTopicColor();
+    setEditingTopic({
+      id: `t-cloud-${Date.now()}`,
+      title: '',
+      keywords: '',
+      color: colorPick.bg,
+      textColor: colorPick.text,
+      icon: 'music',
+    });
+  };
+
+  const handleSubmitTopic = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTopic || !editingTopic.title.trim()) return;
+    const cleaned: YouTubeTopic = {
+      ...editingTopic,
+      title: editingTopic.title.trim(),
+      keywords: editingTopic.keywords.trim() || editingTopic.title.trim(),
+    };
+    setDraftTopics((prev) => {
+      const exists = prev.some((t) => t.id === cleaned.id);
+      return exists
+        ? prev.map((t) => (t.id === cleaned.id ? cleaned : t))
+        : [...prev, cleaned];
+    });
+    setEditingTopic(null);
+  };
+
   const handleResetTopicColors = () => {
     setDraftTopics((prev) =>
       prev.map((t, idx) => {
@@ -257,27 +301,6 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
     );
   };
 
-  const handleAddQuickTopic = () => {
-    const trimmed = newTopicTitle.trim();
-    if (!trimmed) return;
-    const used = new Set(draftTopics.map((t) => t.color));
-    const pick =
-      CARD_COLOR_PALETTE.find((p) => !used.has(p.bg)) ||
-      CARD_COLOR_PALETTE[draftTopics.length % CARD_COLOR_PALETTE.length];
-    setDraftTopics((prev) => [
-      ...prev,
-      {
-        id: `t-cloud-${Date.now()}`,
-        title: trimmed,
-        keywords: trimmed.toLowerCase(),
-        color: pick.bg,
-        textColor: pick.text,
-        icon: 'tv',
-      },
-    ]);
-    setNewTopicTitle('');
-  };
-
   const handlePushSync = () => {
     const safeName = draftName === '' ? DEFAULT_LAUNCHER_NAME : draftName;
     if (draftName === '') {
@@ -288,6 +311,7 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
       deviceDisplayName: safeName,
       showUnknownContacts: draftShowUnknown,
       zaloColumns: draftZaloColumns,
+      autoSaveFamilyPhotos: draftAutoSaveFamilyPhotos,
       contacts: draftContacts,
       youtubeTopics: draftTopics,
     });
@@ -514,9 +538,9 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
             {/* TAB ZALO — Full Feature Parity with Local Settings */}
             {activeSection === 'zalo' && (
               <div className="max-w-4xl flex flex-col gap-4">
-                {/* Card 1: Unknown Contact Toggle & 2/3-Column Layout Selector */}
+                {/* Card 1: Unknown Contact Toggle, Auto-Save Family Photos & 2/3-Column Layout Selector */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="bg-white rounded-2xl border border-slate-300 p-4 flex items-center">
+                  <div className="bg-white rounded-2xl border border-slate-300 p-4 flex flex-col gap-3 justify-center">
                     <label className="flex items-center gap-3 cursor-pointer">
                       <input
                         type="checkbox"
@@ -530,6 +554,23 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
                         </div>
                         <div className="text-xs text-slate-600">
                           Khi tắt, chỉ hiện danh sách người thân quen trên Zalo.
+                        </div>
+                      </div>
+                    </label>
+
+                    <label className="flex items-center gap-3 pt-2.5 border-t border-slate-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={draftAutoSaveFamilyPhotos}
+                        onChange={(e) => setDraftAutoSaveFamilyPhotos(e.target.checked)}
+                        className="w-5 h-5 accent-sky-700 cursor-pointer shrink-0"
+                      />
+                      <div>
+                        <div className="text-sm font-extrabold text-slate-900">
+                          Tự động lưu ảnh từ người thân
+                        </div>
+                        <div className="text-xs text-slate-600">
+                          Tự động mở và lưu ảnh mới gửi tới qua Zalo từ các contact người thân.
                         </div>
                       </div>
                     </label>
@@ -698,7 +739,7 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1">
-                          Tên hiển thị cho Ông đọc
+                          Tên hiển thị
                         </label>
                         <input
                           type="text"
@@ -734,7 +775,7 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
                       </div>
                     </div>
 
-                    {/* Avatar Upload + Crop Editor & Button Color */}
+                    {/* Avatar Upload + Crop Editor (up to 10x) & Button Color */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
                       <div className="flex flex-col gap-3">
                         <div>
@@ -772,7 +813,7 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
                               <input
                                 type="range"
                                 min={1}
-                                max={2.5}
+                                max={10}
                                 step={0.1}
                                 value={editingContact.cropZoom ?? 1}
                                 onChange={(e) =>
@@ -829,7 +870,7 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
 
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                          Màu nút (20 màu đậm tối &amp; tươi sáng)
+                          Màu nút
                         </label>
                         <div className="flex flex-wrap gap-1.5">
                           {CARD_COLOR_PALETTE.map((c) => (
@@ -966,74 +1007,220 @@ export const CloudPortalModal: React.FC<CloudPortalModalProps> = ({
               </div>
             )}
 
+            {/* TAB YOUTUBE — Full Topic Management Parity with Local Settings */}
             {activeSection === 'youtube' && (
-              <div className="max-w-2xl flex flex-col gap-4">
-                <section className="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm flex flex-col gap-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-extrabold text-slate-900">
-                      Chủ đề Youtube ({draftTopics.length})
-                    </h3>
+              <div className="max-w-4xl flex flex-col gap-4">
+                {/* YouTube Premium Mechanism Note */}
+                <div className="bg-amber-50 rounded-2xl border border-amber-300 p-4 flex items-start gap-3">
+                  <div className="p-2 rounded-xl bg-amber-200/70 text-amber-800 shrink-0 mt-0.5">
+                    <Crown className="w-5 h-5" />
+                  </div>
+                  <div className="text-sm text-amber-950">
+                    <div className="font-extrabold">
+                      Cơ chế tài khoản YouTube Premium (Không quảng cáo)
+                    </div>
+                    <p className="text-xs sm:text-sm text-amber-900 mt-1 leading-relaxed">
+                      Tài khoản <strong>YouTube Premium</strong> được đăng nhập sẵn từ{' '}
+                      <strong>giao diện Home mặc định của máy</strong>. Khi dùng &ldquo;{DEFAULT_LAUNCHER_NAME}&rdquo;, trạng thái đăng nhập được giữ nguyên để xem video không quảng cáo.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-300 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    Chủ đề Youtube ({draftTopics.length})
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={handleResetTopicColors}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-bold cursor-pointer"
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs sm:text-sm cursor-pointer"
                     >
-                      <Palette className="w-3.5 h-3.5" />
+                      <Palette className="w-4 h-4" />
                       <span>Đặt lại màu mặc định</span>
                     </button>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={newTopicTitle}
-                      onChange={(e) => setNewTopicTitle(e.target.value)}
-                      placeholder="Thêm chủ đề mới từ xa (vd: Kinh Phật, Chèo cổ)..."
-                      className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
-                    />
                     <button
                       type="button"
-                      onClick={handleAddQuickTopic}
-                      className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-bold cursor-pointer"
+                      onClick={handleStartNewTopic}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs sm:text-sm cursor-pointer shrink-0"
                     >
                       <Plus className="w-4 h-4" />
-                      <span>Thêm</span>
+                      <span>Thêm chủ đề mới</span>
                     </button>
                   </div>
+                </div>
 
-                  <div className="flex flex-col gap-1.5 max-h-72 overflow-y-auto">
-                    {draftTopics.map((t) => (
-                      <div
-                        key={t.id}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            style={{ backgroundColor: t.color }}
-                            className="w-4 h-4 rounded-md shrink-0 border border-black/15"
-                          />
-                          <span className="font-bold text-slate-900 truncate">
-                            {t.title}
-                          </span>
+                {editingTopic && (
+                  <form
+                    onSubmit={handleSubmitTopic}
+                    className="bg-white rounded-2xl border-2 border-red-500 p-5 shadow-md flex flex-col gap-4"
+                  >
+                    <h4 className="text-base font-extrabold text-slate-900">
+                      Chỉnh sửa / Thêm Chủ đề Youtube
+                    </h4>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Tên nút hiển thị trên màn hình Ông
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={editingTopic.title}
+                          onChange={(e) =>
+                            setEditingTopic({ ...editingTopic, title: e.target.value })
+                          }
+                          placeholder="Ví dụ: Thể dục dưỡng sinh"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Từ khóa tìm kiếm YouTube
+                        </label>
+                        <input
+                          type="text"
+                          value={editingTopic.keywords}
+                          onChange={(e) =>
+                            setEditingTopic({
+                              ...editingTopic,
+                              keywords: e.target.value,
+                            })
+                          }
+                          placeholder="Ví dụ: bài tập dưỡng sinh người cao tuổi"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Biểu tượng
+                        </label>
+                        <select
+                          value={editingTopic.icon}
+                          onChange={(e) =>
+                            setEditingTopic({
+                              ...editingTopic,
+                              icon: e.target.value as TopicIconType,
+                            })
+                          }
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
+                        >
+                          <option value="music">Âm nhạc / Cải lương</option>
+                          <option value="radio">Đài / Nhạc xưa</option>
+                          <option value="tv">Truyền hình / Thời sự</option>
+                          <option value="book">Kể chuyện / Lịch sử</option>
+                          <option value="heart">Gia đình</option>
+                          <option value="film">Phim / Video tổng hợp</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Màu nút
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {CARD_COLOR_PALETTE.map((c) => (
+                            <button
+                              key={c.bg}
+                              type="button"
+                              onClick={() =>
+                                setEditingTopic({
+                                  ...editingTopic,
+                                  color: c.bg,
+                                  textColor: c.text,
+                                })
+                              }
+                              title={c.name}
+                              style={{ backgroundColor: c.bg }}
+                              className={`w-8 h-8 rounded-lg border-2 cursor-pointer flex items-center justify-center ${
+                                editingTopic.color === c.bg
+                                  ? 'border-slate-900 ring-2 ring-amber-400 scale-110'
+                                  : 'border-black/20'
+                              }`}
+                            >
+                              {editingTopic.color === c.bg && (
+                                <Check
+                                  className="w-4 h-4"
+                                  style={{ color: c.text }}
+                                  strokeWidth={3}
+                                />
+                              )}
+                            </button>
+                          ))}
                         </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => setEditingTopic(null)}
+                        className="px-4 py-2 rounded-xl bg-slate-200 text-slate-800 font-bold text-sm cursor-pointer"
+                      >
+                        Hủy
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-5 py-2 rounded-xl bg-red-600 text-white font-bold text-sm cursor-pointer"
+                      >
+                        Lưu Chủ đề
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {draftTopics.map((topic) => (
+                    <div
+                      key={topic.id}
+                      className="bg-white rounded-2xl border border-slate-300 p-4 flex items-center justify-between gap-3 shadow-sm"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          style={{ backgroundColor: topic.color }}
+                          className="w-10 h-10 rounded-xl shrink-0 border border-black/15"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-extrabold text-slate-900 truncate">
+                            {topic.title}
+                          </div>
+                          <div className="text-xs text-slate-500 truncate">
+                            {topic.keywords}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setEditingTopic(topic)}
+                          className="p-2 rounded-xl bg-slate-100 hover:bg-blue-50 text-blue-700 cursor-pointer"
+                          title="Sửa chủ đề"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
                         {draftTopics.length > 1 && (
                           <button
                             type="button"
                             onClick={() =>
                               setDraftTopics((prev) =>
-                                prev.filter((item) => item.id !== t.id)
+                                prev.filter((item) => item.id !== topic.id)
                               )
                             }
-                            className="text-rose-600 hover:text-rose-800 p-1 cursor-pointer"
+                            className="p-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-rose-600 cursor-pointer"
                             title="Xóa chủ đề"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
                         )}
                       </div>
-                    ))}
-                  </div>
-                </section>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 

@@ -106,6 +106,7 @@ export default function App() {
   );
   const [allowElderlyAcceptFriendRequest, setAllowElderlyAcceptFriendRequest] =
     useState(false);
+  const [autoSaveFamilyPhotos, setAutoSaveFamilyPhotos] = useState(false);
   const [newPhotoMessage, setNewPhotoMessage] =
     useState<NewPhotoMessageState>(INITIAL_NEW_PHOTO);
   const [missedCall, setMissedCall] =
@@ -133,7 +134,9 @@ export default function App() {
   );
 
   // Settings, PIN & Cloud Portal state
-  const [showPinModal, setShowPinModal] = useState(false);
+  const [pendingPinTarget, setPendingPinTarget] = useState<'settings' | 'cloud' | null>(
+    null
+  );
   const [showCloudPortal, setShowCloudPortal] = useState(false);
   const [cloudSyncToast, setCloudSyncToast] = useState<string | null>(null);
   const cloudToastTimerRef = useRef<number | null>(null);
@@ -382,12 +385,37 @@ export default function App() {
           );
         }}
         onTriggerNewPhoto={() => {
-          setNewPhotoMessage({
-            ...INITIAL_NEW_PHOTO,
-            active: true,
-            timeLabel: `Vừa gửi lúc ${formatNowTime(new Date())}`,
-          });
-          addLog('ZALO', 'Giả lập: Nhận tin nhắn chứa ảnh mới từ Con gái Lan');
+          const timeLabel = `Vừa gửi lúc ${formatNowTime(new Date())}`;
+          const sender = contacts.find((c) => c.name === INITIAL_NEW_PHOTO.senderName);
+          const isFamilySender = !sender?.isUnknown;
+
+          if (autoSaveFamilyPhotos && isFamilySender) {
+            const savedPhoto: GalleryPhoto = {
+              id: `zalo-auto-${Date.now()}`,
+              title: `Ảnh Zalo từ ${INITIAL_NEW_PHOTO.senderName}`,
+              imageUrl: INITIAL_NEW_PHOTO.imageUrl,
+              capturedAt: `Tự động lưu lúc ${formatNowTime(new Date())}`,
+              source: 'zalo',
+            };
+            setGalleryPhotos((prev) => [savedPhoto, ...prev]);
+            setNewPhotoMessage({
+              ...INITIAL_NEW_PHOTO,
+              active: true,
+              timeLabel,
+            });
+            setScreen('zalo-photo');
+            addLog(
+              'ZALO',
+              `Tự động mở và lưu ảnh mới từ người thân ${INITIAL_NEW_PHOTO.senderName} vào Thư viện ảnh`
+            );
+          } else {
+            setNewPhotoMessage({
+              ...INITIAL_NEW_PHOTO,
+              active: true,
+              timeLabel,
+            });
+            addLog('ZALO', `Giả lập: Nhận tin nhắn chứa ảnh mới từ ${INITIAL_NEW_PHOTO.senderName}`);
+          }
         }}
         onTriggerMissedCall={() => {
           const family = contacts.filter((c) => !c.isUnknown);
@@ -408,12 +436,12 @@ export default function App() {
           addLog('ZALO', 'Đã xóa thông báo ảnh mới và cuộc gọi nhỡ trên Zalo');
         }}
         onOpenSettingsDirect={() => {
-          addLog('SETTINGS', 'Mở khóa nhanh khu vực Cài đặt của Con Cháu');
+          addLog('SETTINGS', 'Mở khóa nhanh khu vực Cài đặt tại chỗ');
           setScreen('settings');
         }}
         onOpenCloudSimulator={() => {
-          addLog('CLOUD', 'Mở Cổng hỗ trợ từ xa');
-          setShowCloudPortal(true);
+          addLog('CLOUD', 'Yêu cầu mở Cài đặt từ xa -> Hiện bảng nhập mã PIN');
+          setPendingPinTarget('cloud');
         }}
         onResetPrototype={() => {
           setSizeLevel(3);
@@ -425,10 +453,13 @@ export default function App() {
           setZaloColumns(2);
           setFriendRequests(INITIAL_FRIEND_REQUESTS);
           setAllowElderlyAcceptFriendRequest(false);
+          setAutoSaveFamilyPhotos(false);
           setNewPhotoMessage(INITIAL_NEW_PHOTO);
           setMissedCall(INITIAL_MISSED_CALL);
           setYoutubeTopics(INITIAL_YOUTUBE_TOPICS);
           setGalleryPhotos(INITIAL_GALLERY_PHOTOS);
+          setPendingPinTarget(null);
+          setShowCloudPortal(false);
           setScreen('home');
           addLog('LAUNCHER', 'Đặt lại toàn bộ dữ liệu nguyên mẫu về mặc định');
         }}
@@ -458,7 +489,7 @@ export default function App() {
                 'SETTINGS',
                 'Chạm 4 lần biểu tượng cài đặt góc màn hình -> Hiện bảng nhập mã PIN'
               );
-              setShowPinModal(true);
+              setPendingPinTarget('settings');
             }}
           />
         )}
@@ -707,6 +738,7 @@ export default function App() {
             showUnknownContacts={showUnknownContacts}
             zaloColumns={zaloColumns}
             allowElderlyAcceptFriendRequest={allowElderlyAcceptFriendRequest}
+            autoSaveFamilyPhotos={autoSaveFamilyPhotos}
             friendRequests={friendRequests}
             contacts={contacts}
             youtubeTopics={youtubeTopics}
@@ -733,7 +765,7 @@ export default function App() {
             }}
             onTestPinModal={() => {
               addLog('SETTINGS', 'Mở kiểm thử bảng nhập mã PIN');
-              setShowPinModal(true);
+              setPendingPinTarget('settings');
             }}
             onSyncCloud={() => {
               const ts = formatNowSeconds(new Date());
@@ -741,15 +773,15 @@ export default function App() {
               addLog('CLOUD', 'Đồng bộ cấu hình gia đình lên Cloud thành công');
             }}
             onOpenCloudSimulator={() => {
-              addLog('CLOUD', 'Mở Cổng hỗ trợ từ xa');
-              setShowCloudPortal(true);
+              addLog('CLOUD', 'Yêu cầu mở Cài đặt từ xa -> Hiện bảng nhập mã PIN');
+              setPendingPinTarget('cloud');
             }}
             onExitToStockHome={() => {
               addLog('LAUNCHER', `Thoát "${DEFAULT_LAUNCHER_NAME}" về Home Android gốc`);
               setScreen('stock-home');
             }}
             onBackToElderlyHome={() => {
-              addLog('SETTINGS', 'Đóng Cài đặt của Con Cháu, về màn hình của Ông');
+              addLog('SETTINGS', 'Đóng Cài đặt tại chỗ, về màn hình của Ông');
               setScreen('home');
             }}
             onToggleUnknownContacts={(val) => {
@@ -772,6 +804,15 @@ export default function App() {
                 val
                   ? 'Bật cho phép cụ tự chấp nhận kết bạn trên Zalo'
                   : 'Tắt tự chấp nhận kết bạn trên màn hình Ông'
+              );
+            }}
+            onToggleAutoSaveFamilyPhotos={(val) => {
+              setAutoSaveFamilyPhotos(val);
+              addLog(
+                'SETTINGS',
+                val
+                  ? 'Bật Tự động lưu ảnh từ người thân trên Zalo'
+                  : 'Tắt Tự động lưu ảnh từ người thân trên Zalo'
               );
             }}
             onSimulateNewFriendRequest={handleSimulateNewFriendRequest}
@@ -861,18 +902,35 @@ export default function App() {
           />
         )}
 
-        {/* Family PIN Modal */}
-        {showPinModal && (
+        {/* Shared Admin PIN Modal for both Local Settings and Remote Settings */}
+        {pendingPinTarget !== null && (
           <PinModal
             expectedPin={pinCode}
+            title={
+              pendingPinTarget === 'cloud'
+                ? 'Xác thực vào Cài đặt từ xa'
+                : 'Cài đặt Giao diện Các cụ'
+            }
             onSuccess={() => {
-              setShowPinModal(false);
-              addLog('SETTINGS', `Nhập đúng mã PIN ${pinCode} -> Vào Cài đặt Con Cháu`);
-              setScreen('settings');
+              const target = pendingPinTarget;
+              setPendingPinTarget(null);
+              if (target === 'cloud') {
+                addLog('CLOUD', 'Nhập đúng mã PIN -> Mở Cài đặt từ xa "Giao diện Các cụ"');
+                setShowCloudPortal(true);
+              } else {
+                addLog('SETTINGS', 'Nhập đúng mã PIN -> Vào CÀI ĐẶT TẠI CHỖ');
+                setScreen('settings');
+              }
             }}
             onCancel={() => {
-              setShowPinModal(false);
-              addLog('SETTINGS', 'Đóng bảng nhập mã PIN');
+              const target = pendingPinTarget;
+              setPendingPinTarget(null);
+              addLog(
+                target === 'cloud' ? 'CLOUD' : 'SETTINGS',
+                target === 'cloud'
+                  ? 'Hủy nhập mã PIN vào Cài đặt từ xa'
+                  : 'Đóng bảng nhập mã PIN'
+              );
             }}
           />
         )}
@@ -886,6 +944,7 @@ export default function App() {
           currentShowUnknown={showUnknownContacts}
           currentZaloColumns={zaloColumns}
           allowElderlyAcceptFriendRequest={allowElderlyAcceptFriendRequest}
+          autoSaveFamilyPhotos={autoSaveFamilyPhotos}
           friendRequests={friendRequests}
           currentScreen={screen}
           currentContacts={contacts}
@@ -900,8 +959,8 @@ export default function App() {
             addLog(
               'CLOUD',
               val
-                ? 'Bật cho phép cụ tự chấp nhận kết bạn từ Cổng hỗ trợ từ xa'
-                : 'Tắt tự chấp nhận kết bạn từ Cổng hỗ trợ từ xa'
+                ? 'Bật cho phép cụ tự chấp nhận kết bạn từ Cài đặt từ xa'
+                : 'Tắt tự chấp nhận kết bạn từ Cài đặt từ xa'
             );
           }}
           onSimulateNewFriendRequest={handleSimulateNewFriendRequest}
@@ -912,15 +971,16 @@ export default function App() {
             setDeviceDisplayName(payload.deviceDisplayName);
             setShowUnknownContacts(payload.showUnknownContacts);
             setZaloColumns(payload.zaloColumns);
+            setAutoSaveFamilyPhotos(payload.autoSaveFamilyPhotos);
             setContacts(payload.contacts);
             setYoutubeTopics(payload.youtubeTopics);
             const ts = formatNowSeconds(new Date());
             setLastSyncedAt(ts);
             addLog(
               'CLOUD',
-              `Update máy các cụ từ Cổng hỗ trợ từ xa (Mức ${payload.sizeLevel}, ${payload.zaloColumns} cột, ${payload.contacts.length} contact, ${payload.youtubeTopics.length} chủ đề)`
+              `Update máy các cụ từ Cài đặt từ xa (Mức ${payload.sizeLevel}, ${payload.zaloColumns} cột, ${payload.contacts.length} contact, ${payload.youtubeTopics.length} chủ đề)`
             );
-            triggerCloudToast('Đã cập nhật cấu hình mới từ Cổng hỗ trợ từ xa');
+            triggerCloudToast('Đã cập nhật cấu hình mới từ Cài đặt từ xa');
           }}
           onRemoteSwitchLauncher={(target) => {
             setScreen(target);

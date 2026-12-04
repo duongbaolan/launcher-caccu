@@ -49,6 +49,7 @@ interface FamilySettingsScreenProps {
   showUnknownContacts: boolean;
   zaloColumns: 2 | 3;
   allowElderlyAcceptFriendRequest: boolean;
+  autoSaveFamilyPhotos: boolean;
   friendRequests: FriendRequest[];
   contacts: Contact[];
   youtubeTopics: YouTubeTopic[];
@@ -64,6 +65,7 @@ interface FamilySettingsScreenProps {
   onToggleUnknownContacts: (value: boolean) => void;
   onChangeZaloColumns: (cols: 2 | 3) => void;
   onToggleAllowElderlyFriendAccept: (value: boolean) => void;
+  onToggleAutoSaveFamilyPhotos: (value: boolean) => void;
   onSimulateNewFriendRequest: () => void;
   onAcceptFriendRequest: (req: FriendRequest) => void;
   onDeclineFriendRequest: (req: FriendRequest) => void;
@@ -83,6 +85,7 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
   showUnknownContacts,
   zaloColumns,
   allowElderlyAcceptFriendRequest,
+  autoSaveFamilyPhotos,
   friendRequests,
   contacts,
   youtubeTopics,
@@ -98,6 +101,7 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
   onToggleUnknownContacts,
   onChangeZaloColumns,
   onToggleAllowElderlyFriendAccept,
+  onToggleAutoSaveFamilyPhotos,
   onSimulateNewFriendRequest,
   onAcceptFriendRequest,
   onDeclineFriendRequest,
@@ -508,7 +512,7 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
           <div className="max-w-5xl mx-auto flex flex-col gap-4">
             {/* Separate Card 1: Unknown Contact Toggle & 2/3-Column Layout Selector */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-white rounded-2xl border border-slate-300 p-4 flex items-center">
+              <div className="bg-white rounded-2xl border border-slate-300 p-4 flex flex-col gap-3 justify-center">
                 <label className="flex items-center gap-3 cursor-pointer">
                   <input
                     type="checkbox"
@@ -522,6 +526,23 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                     </div>
                     <div className="text-xs text-slate-600">
                       Khi tắt, chỉ hiện danh sách người thân quen trên Zalo.
+                    </div>
+                  </div>
+                </label>
+
+                <label className="flex items-center gap-3 pt-2.5 border-t border-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoSaveFamilyPhotos}
+                    onChange={(e) => onToggleAutoSaveFamilyPhotos(e.target.checked)}
+                    className="w-5 h-5 accent-blue-600 cursor-pointer shrink-0"
+                  />
+                  <div>
+                    <div className="text-sm font-extrabold text-slate-900">
+                      Tự động lưu ảnh từ người thân
+                    </div>
+                    <div className="text-xs text-slate-600">
+                      Tự động mở và lưu ảnh mới gửi tới qua Zalo từ các contact người thân.
                     </div>
                   </div>
                 </label>
@@ -691,7 +712,7 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Tên hiển thị cho Ông đọc
+                      Tên hiển thị
                     </label>
                     <input
                       type="text"
@@ -765,7 +786,7 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
                           <input
                             type="range"
                             min={1}
-                            max={2.5}
+                            max={10}
                             step={0.1}
                             value={editingContact.cropZoom ?? 1}
                             onChange={(e) =>
@@ -822,7 +843,7 @@ export const FamilySettingsScreen: React.FC<FamilySettingsScreenProps> = ({
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Màu nút (20 màu đậm tối &amp; tươi sáng)
+                      Màu nút
                     </label>
                     <div className="flex flex-wrap gap-1.5">
                       {CARD_COLOR_PALETTE.map((c) => (
