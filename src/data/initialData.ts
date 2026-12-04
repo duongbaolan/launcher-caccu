@@ -286,13 +286,13 @@ export const INITIAL_NEW_PHOTO: NewPhotoMessageState = {
   senderName: 'Con gái Lan',
   caption: 'Cả nhà sum họp cuối tuần chúc Ông luôn mạnh khỏe!',
   imageUrl: ASSET_IMAGES.familyPhoto,
-  timeLabel: 'Vừa gửi lúc 08:25',
+  timeLabel: '08:25 04:12',
 };
 
 export const INITIAL_MISSED_CALL: MissedCallState = {
   active: true,
   contactId: 'c-minh',
-  timeLabel: 'Gọi nhỡ lúc 08:10 sáng nay',
+  timeLabel: '08:10 04:12',
   expanded: false,
 };
 

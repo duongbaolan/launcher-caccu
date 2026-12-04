@@ -67,6 +67,14 @@ function formatLogTimestamp(date: Date): string {
   return `${dd}/${mm}/${yyyy} ${formatNowSeconds(date)}`;
 }
 
+function formatAlertTimestamp(date: Date): string {
+  const hh = date.getHours().toString().padStart(2, '0');
+  const min = date.getMinutes().toString().padStart(2, '0');
+  const dd = date.getDate().toString().padStart(2, '0');
+  const mm = (date.getMonth() + 1).toString().padStart(2, '0');
+  return `${hh}:${min} ${dd}:${mm}`;
+}
+
 function formatVietnameseDate(date: Date): string {
   const days = [
     'Chủ Nhật',
@@ -385,7 +393,7 @@ export default function App() {
           );
         }}
         onTriggerNewPhoto={() => {
-          const timeLabel = `Vừa gửi lúc ${formatNowTime(new Date())}`;
+          const timeLabel = formatAlertTimestamp(new Date());
           const sender = contacts.find((c) => c.name === INITIAL_NEW_PHOTO.senderName);
           const isFamilySender = !sender?.isUnknown;
 
@@ -424,7 +432,7 @@ export default function App() {
             setMissedCall({
               active: true,
               contactId: caller.id,
-              timeLabel: `Gọi nhỡ lúc ${formatNowTime(new Date())}`,
+              timeLabel: formatAlertTimestamp(new Date()),
               expanded: false,
             });
             addLog('ZALO', `Giả lập: Tạo cuộc gọi nhỡ từ ${caller.name}`);
