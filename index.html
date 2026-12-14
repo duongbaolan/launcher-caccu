@@ -78,8 +78,8 @@
   <div class="shell hidden" id="portalApp">
     <div class="header">
       <div>
-        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ"</h1>
-        <p>Đồng bộ 2 chiều qua Cloud/LAN (nền v1.7.0) — chỉnh sửa từ xa mà cụ không cần thao tác.</p>
+        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.8.1</span></h1>
+        <p>Đồng bộ 2 chiều qua Cloud/LAN — chỉnh sửa từ xa mà cụ không cần thao tác.</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
         <button class="btn btn-blue" onclick="pullFromTablet()">⟳ Tải lại từ Cloud/Máy</button>
@@ -148,7 +148,9 @@
                 <span style="font-size:13px;font-weight:700;">Số cột:</span>
                 <button class="btn btn-gray" id="col2Btn" onclick="setCols(2)">2 cột</button>
                 <button class="btn btn-gray" id="col3Btn" onclick="setCols(3)">3 cột</button>
-                <button class="btn btn-blue" onclick="syncContactsFromDevice()">⟳ Đồng bộ danh bạ LAN</button>
+                <button class="btn btn-blue" onclick="triggerRemoteContactScan('MERGE')">⟳ Quét bổ sung (Cloud)</button>
+                <button class="btn btn-amber" onclick="triggerRemoteContactScan('RESET')">↻ Quét lại từ đầu (Cloud)</button>
+                <button class="btn btn-gray" onclick="syncContactsFromDevice()">Đồng bộ LAN</button>
                 <button class="btn btn-amber" onclick="resetContactColors()">RESET MÀU CONTACT</button>
                 <button class="btn btn-blue" onclick="startNewContact()">+ Thêm Contact</button>
               </div>
@@ -509,7 +511,8 @@ function updateTelemetryUi(data) {
     return;
   }
   badge.className = 'badge badge-ok';
-  badge.textContent = `Đã kết nối · v${state.configVersion || 1}`;
+  const appVer = data.telemetry?.appVersion ? `Máy cụ v${data.telemetry.appVersion}` : 'Đã kết nối';
+  badge.textContent = `${appVer} · Cấu hình v${state.configVersion || 1}`;
   if (data.telemetry) {
     latestTelemetry = data.telemetry;
     const t = data.telemetry;
@@ -586,12 +589,19 @@ function mergeBeforeCloudPush(localWebState, remoteEnvelope) {
   });
 
   const nextVersion = Math.max(localWebState.configVersion || 1, remoteCfg.configVersion || 1) + 1;
+  const mergedContacts = [...(localWebState.contacts || []), ...preservedRecentContacts];
+  const mergedContactKeys = new Set(
+    mergedContacts.flatMap(c => [normName(c.name), normName(c.zaloSearchName)]).filter(Boolean)
+  );
+  const mergedRequests = [...(localWebState.friendRequests || []), ...preservedRemoteRequests]
+    .filter(fr => !mergedContactKeys.has(normName(fr.name)));
+
   const mergedConfig = {
     ...localWebState,
     configVersion: nextVersion,
     updatedAtMs: Date.now(),
-    contacts: [...(localWebState.contacts || []), ...preservedRecentContacts],
-    friendRequests: [...(localWebState.friendRequests || []), ...preservedRemoteRequests]
+    contacts: mergedContacts,
+    friendRequests: mergedRequests
   };
   return {
     mergedConfig,
@@ -1224,7 +1234,47 @@ function showToast(msg) {
   setTimeout(() => el.classList.add('hidden'), 3500);
 }
 
+async function triggerRemoteContactScan(scanKind) {
+  const mode = document.getElementById('connMode').value;
+  if (mode !== 'cloud') {
+    showToast('Lệnh quét danh bạ từ xa hoạt động qua chế độ Cloud (Firebase RTDB).');
+    return;
+  }
+  const url = resolveRemoteUrl('post');
+  if (!url) return showToast('Vui lòng nhập đầy đủ địa chỉ Cloud + Mã máy (CU-...) trước!');
+  const isReset = scanKind === 'RESET';
+  if (isReset && !confirm('Quét lại từ đầu sẽ làm mới toàn bộ danh sách bạn bè Zalo trên máy cụ (về trạng thái Chưa hiện · Chưa phân loại). Tiếp tục?')) {
+    return;
+  }
+  try {
+    const cmd = {
+      commandId: 'cmd-scan-' + Date.now(),
+      type: isReset ? 'SCAN_CONTACTS_RESET' : 'SCAN_CONTACTS_MERGE',
+      requestedAtMs: Date.now()
+    };
+    const res = await fetch(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ remoteCommand: cmd })
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    showToast(`Đã gửi lệnh ${isReset ? 'Quét lại từ đầu' : 'Quét bổ sung'} xuống máy cụ (chỉ chạy khi rảnh). Tự tải lại sau ~20s...`);
+    setTimeout(() => { pullFromTablet(); }, 18000);
+    setTimeout(() => { pullFromTablet(); }, 35000);
+  } catch (e) {
+    showToast('Không gửi được lệnh quét từ xa: ' + e.message);
+  }
+}
+
 initPinGate();
+setInterval(() => {
+  const portalVisible = !document.getElementById('portalApp').classList.contains('hidden');
+  const editingContactOpen = !document.getElementById('contactEditor').classList.contains('hidden');
+  const editingTopicOpen = !document.getElementById('topicEditor').classList.contains('hidden');
+  if (portalVisible && !editingContactOpen && !editingTopicOpen && document.getElementById('connMode').value === 'cloud') {
+    if (resolveRemoteUrl('get')) pullFromTablet();
+  }
+}, 20000);
 </script>
 </body>
 </html>
