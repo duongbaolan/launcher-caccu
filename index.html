@@ -172,9 +172,12 @@
 
           <!-- 2-Step Friend Requests Card -->
           <div class="card" style="border:1px solid #7dd3fc;background:#f8fafc;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <h3 style="margin:0;">Lời mời kết bạn mới (<span id="frCountLbl">0</span>)</h3>
-              <span style="font-size:11px;color:#475569;font-weight:600;">Con cháu duyệt phân loại & quyền hiện trước khi đẩy xuống màn hình của cụ</span>
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;">Lời mời kết bạn mới (<span id="frCountLbl">0</span>)</h3>
+                <span style="font-size:11px;color:#475569;font-weight:600;">Con cháu duyệt phân loại & quyền hiện trước khi đẩy xuống màn hình của cụ</span>
+              </div>
+              <button class="btn btn-blue" onclick="triggerRemoteFriendScan()">⟳ Quét lời mời từ máy cụ</button>
             </div>
             <div id="friendRequestList" style="display:flex;flex-direction:column;gap:10px;"></div>
           </div>
@@ -777,6 +780,34 @@ function declineFriendRequest(frId) {
   state.friendRequests = (state.friendRequests || []).filter(fr => fr.id !== frId);
   renderZalo();
   showToast('Đã từ chối / xóa lời mời kết bạn. Bấm UPDATE MÁY CÁC CỤ để đồng bộ!');
+}
+
+async function triggerRemoteFriendScan() {
+  const mode = document.getElementById('connMode').value;
+  if (mode !== 'cloud') {
+    showToast('Lệnh quét lời mời từ xa hoạt động qua chế độ Cloud (Firebase RTDB).');
+    return;
+  }
+  const url = resolveRemoteUrl('post');
+  if (!url) return showToast('Vui lòng nhập đầy đủ địa chỉ Cloud + Mã máy (CU-...) trước!');
+  try {
+    const cmd = {
+      commandId: 'cmd-fr-' + Date.now(),
+      type: 'SCAN_FRIEND_REQUESTS',
+      requestedAtMs: Date.now()
+    };
+    const res = await fetch(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ remoteCommand: cmd })
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    showToast('Đã gửi lệnh quét lời mời xuống máy cụ (chỉ chạy khi không gọi video). Tự động tải lại sau ~15 giây...');
+    setTimeout(() => { pullFromTablet(); }, 15000);
+    setTimeout(() => { pullFromTablet(); }, 30000);
+  } catch (e) {
+    showToast('Không gửi được lệnh quét từ xa: ' + e.message);
+  }
 }
 
 async function syncContactsFromDevice() {
