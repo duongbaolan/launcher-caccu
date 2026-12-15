@@ -78,7 +78,7 @@
   <div class="shell hidden" id="portalApp">
     <div class="header">
       <div>
-        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.1</span></h1>
+        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.2</span></h1>
         <p>Đồng bộ 2 chiều qua Cloud/LAN — chỉnh sửa từ xa mà cụ không cần thao tác.</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
@@ -99,6 +99,7 @@
       <input id="deviceIdInput" style="width:130px;" placeholder="Mã máy (CU-...)" oninput="onConnFieldChange()" />
       <input id="lanBaseUrl" class="hidden" style="min-width:230px;" placeholder="http://192.168.1.50:8899" oninput="onConnFieldChange()" />
       <span id="connStatusBadge" class="badge badge-gray">Chưa tải dữ liệu</span>
+      <span id="remoteCmdBadge" class="badge hidden"></span>
       <span id="telemetryText" style="color:#475569;font-weight:600;"></span>
     </div>
 
@@ -440,6 +441,20 @@ function initPinGate() {
   const kp = document.getElementById('keypad');
   const keys = ['1','2','3','4','5','6','7','8','9','Xóa','0','OK'];
   kp.innerHTML = keys.map(k => `<button onclick="pressPin('${k}')">${k}</button>`).join('');
+  document.addEventListener('keydown', (e) => {
+    const gate = document.getElementById('pinGate');
+    if (!gate || gate.classList.contains('hidden')) return;
+    if (/^[0-9]$/.test(e.key)) {
+      e.preventDefault();
+      pressPin(e.key);
+    } else if (e.key === 'Backspace') {
+      e.preventDefault();
+      pressPin('Xóa');
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      pressPin('OK');
+    }
+  });
 }
 
 function pressPin(k) {
@@ -504,6 +519,18 @@ function resolveRemoteUrl(kind) {
   }
 }
 
+function setRemoteCmdStatus(text, type) {
+  const el = document.getElementById('remoteCmdBadge');
+  if (!el) return;
+  if (!text) {
+    el.className = 'badge hidden';
+    el.textContent = '';
+    return;
+  }
+  el.className = 'badge ' + (type === 'ok' ? 'badge-ok' : 'badge-warn');
+  el.textContent = text;
+}
+
 function updateTelemetryUi(data) {
   const badge = document.getElementById('connStatusBadge');
   const txt = document.getElementById('telemetryText');
@@ -546,9 +573,12 @@ async function pullFromTablet() {
       logs = data.recentLogs || [];
       updateTelemetryUi(data);
       renderAll();
-      if (lastSentCommandId && state.lastHandledCommandId === lastSentCommandId) {
+      if (lastSentCommandId && (state.lastCompletedCommandId === lastSentCommandId)) {
         lastSentCommandId = '';
+        setRemoteCmdStatus('Đã cập nhật từ máy cụ!', 'ok');
         showToast('Máy cụ đã hoàn tất lệnh quét từ xa và cập nhật danh sách!');
+      } else if (lastSentCommandId) {
+        // Still waiting for tablet to finish executing command
       } else {
         showToast('Đã tải cấu hình mới nhất từ Cloud / máy tính bảng!');
       }
@@ -827,7 +857,9 @@ async function triggerRemoteFriendScan() {
       body: JSON.stringify({ remoteCommand: cmd })
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    showToast('Đã gửi lệnh quét lời mời xuống máy cụ (chỉ chạy khi không gọi video). Tự động tải lại sau ~15 giây...');
+    const sentAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    setRemoteCmdStatus(`Đã gửi lệnh quét lời mời (${sentAt}), đang chờ máy phản hồi...`, 'wait');
+    showToast('Đã gửi lệnh quét lời mời xuống máy cụ (chỉ chạy khi máy mở & rảnh).');
     setTimeout(() => { pullFromTablet(); }, 15000);
     setTimeout(() => { pullFromTablet(); }, 30000);
   } catch (e) {
@@ -1275,7 +1307,9 @@ async function triggerRemoteContactScan(scanKind) {
       body: JSON.stringify({ remoteCommand: cmd })
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    showToast(`Đã gửi lệnh ${isReset ? 'Quét lại từ đầu' : 'Quét bổ sung'} xuống máy cụ (chỉ chạy khi rảnh). Tự tải lại sau ~20s...`);
+    const sentAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    setRemoteCmdStatus(`Đã gửi lệnh ${isReset ? 'Quét lại từ đầu' : 'Quét bổ sung'} (${sentAt}), đang chờ máy phản hồi...`, 'wait');
+    showToast(`Đã gửi lệnh ${isReset ? 'Quét lại từ đầu' : 'Quét bổ sung'} xuống máy cụ (chỉ chạy khi máy mở & rảnh).`);
     setTimeout(() => { pullFromTablet(); }, 18000);
     setTimeout(() => { pullFromTablet(); }, 35000);
   } catch (e) {
