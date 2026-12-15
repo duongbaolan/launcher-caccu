@@ -78,7 +78,7 @@
   <div class="shell hidden" id="portalApp">
     <div class="header">
       <div>
-        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.2</span></h1>
+        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.3</span></h1>
         <p>Đồng bộ 2 chiều qua Cloud/LAN — chỉnh sửa từ xa mà cụ không cần thao tác.</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
@@ -86,8 +86,6 @@
         <button class="btn btn-green" onclick="pushToTablet()">☁ UPDATE MÁY CÁC CỤ</button>
       </div>
     </div>
-
-    <div id="toastBar" class="toast hidden"></div>
 
     <div class="conn-bar">
       <strong>Kết nối:</strong>
@@ -99,7 +97,6 @@
       <input id="deviceIdInput" style="width:130px;" placeholder="Mã máy (CU-...)" oninput="onConnFieldChange()" />
       <input id="lanBaseUrl" class="hidden" style="min-width:230px;" placeholder="http://192.168.1.50:8899" oninput="onConnFieldChange()" />
       <span id="connStatusBadge" class="badge badge-gray">Chưa tải dữ liệu</span>
-      <span id="remoteCmdBadge" class="badge hidden"></span>
       <span id="telemetryText" style="color:#475569;font-weight:600;"></span>
     </div>
 
@@ -111,6 +108,11 @@
         <button class="nav-btn" onclick="switchTab('youtube', this)">3. YouTube</button>
         <button class="nav-btn" onclick="switchTab('launcher', this)">4. Điều khiển Launcher</button>
         <button class="nav-btn" onclick="switchTab('logs', this)">5. Nhật ký hoạt động</button>
+        <div id="sidebarNoticeBox" style="margin-top:10px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:10px 12px;min-height:92px;display:flex;flex-direction:column;gap:6px;">
+          <div style="font-size:11px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:.4px;">Thông báo hệ thống</div>
+          <div id="remoteCmdBadge" class="badge hidden" style="white-space:normal;line-height:1.35;"></div>
+          <div id="toastBar" style="font-size:12px;font-weight:700;color:#0f172a;line-height:1.4;">Sẵn sàng kết nối.</div>
+        </div>
       </aside>
 
       <div class="content">
@@ -1275,11 +1277,16 @@ async function clearRemoteLogs() {
   }
 }
 
+let toastTimer = null;
 function showToast(msg) {
   const el = document.getElementById('toastBar');
+  if (!el) return;
   el.textContent = msg;
-  el.classList.remove('hidden');
-  setTimeout(() => el.classList.add('hidden'), 3500);
+  el.style.color = '#0369a1';
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.style.color = '#334155';
+  }, 4000);
 }
 
 async function triggerRemoteContactScan(scanKind) {
