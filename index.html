@@ -78,7 +78,7 @@
   <div class="shell hidden" id="portalApp">
     <div class="header">
       <div>
-        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.8.1</span></h1>
+        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.1</span></h1>
         <p>Đồng bộ 2 chiều qua Cloud/LAN — chỉnh sửa từ xa mà cụ không cần thao tác.</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
@@ -188,12 +188,12 @@
             <h3>Chỉnh sửa / Thêm Contact Zalo</h3>
             <div class="grid-2">
               <div>
-                <label style="font-size:12px;font-weight:700;">Tên hiển thị</label>
-                <input id="cName" class="field" />
+                <label style="font-size:12px;font-weight:700;">Tên tìm kiếm Zalo</label>
+                <input id="cZaloSearch" class="field" placeholder="Nhập đúng tên Zalo để tìm khi gọi..." oninput="handleContactZaloSearchInput()" />
               </div>
               <div>
-                <label style="font-size:12px;font-weight:700;">Tên tìm kiếm trên Zalo (nếu khác tên hiển thị)</label>
-                <input id="cZaloSearch" class="field" placeholder="Mặc định dùng tên hiển thị..." />
+                <label style="font-size:12px;font-weight:700;">Tên hiển thị <span style="font-weight:500;color:#64748b;">(tự điền theo tên Zalo, có thể sửa)</span></label>
+                <input id="cName" class="field" oninput="contactNameTouched=true" />
               </div>
             </div>
             <div class="grid-2" style="margin-top:10px;">
@@ -367,6 +367,7 @@ let state = {
 };
 let logs = [];
 let latestTelemetry = null;
+let lastSentCommandId = '';
 let logsNewestFirst = true;
 let selectedBatchIds = new Set();
 let editingContactId = null;
@@ -374,6 +375,7 @@ let editingContactDraft = null;
 let editingTopicId = null;
 let editingTopicDraft = null;
 let topicTitleTouched = false;
+let contactNameTouched = false;
 
 function escHtml(str) {
   return String(str ?? '')
@@ -544,7 +546,12 @@ async function pullFromTablet() {
       logs = data.recentLogs || [];
       updateTelemetryUi(data);
       renderAll();
-      showToast('Đã tải cấu hình mới nhất từ Cloud / máy tính bảng!');
+      if (lastSentCommandId && state.lastHandledCommandId === lastSentCommandId) {
+        lastSentCommandId = '';
+        showToast('Máy cụ đã hoàn tất lệnh quét từ xa và cập nhật danh sách!');
+      } else {
+        showToast('Đã tải cấu hình mới nhất từ Cloud / máy tính bảng!');
+      }
     } else {
       showToast('Chưa có dữ liệu trên Cloud cho Device ID này.');
     }
@@ -702,12 +709,19 @@ function startNewContact() {
   const used = new Set(state.contacts.map(c => c.cardColor));
   const pick = PALETTE.find(p => !used.has(p.bg)) || PALETTE[0];
   editingContactId = null;
+  contactNameTouched = false;
   editingContactDraft = {
     id: 'c-' + Date.now(), name: '', zaloSearchName: '', relation: '', avatarUri: '',
     cardColor: pick.bg, textColor: pick.text, isUnknown: false, contactGroup: 'family',
     showOnLauncher: true, cropZoom: 1, cropX: 50, cropY: 50, cropRotation: 0
   };
   openContactEditor();
+}
+
+function handleContactZaloSearchInput() {
+  if (!contactNameTouched) {
+    document.getElementById('cName').value = document.getElementById('cZaloSearch').value;
+  }
 }
 
 function toggleContactOnLauncher(id, checked) {
@@ -806,6 +820,7 @@ async function triggerRemoteFriendScan() {
       type: 'SCAN_FRIEND_REQUESTS',
       requestedAtMs: Date.now()
     };
+    lastSentCommandId = cmd.commandId;
     const res = await fetch(url, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -845,6 +860,7 @@ function editContact(id) {
   const found = state.contacts.find(c => c.id === id);
   if (!found) return;
   editingContactId = id;
+  contactNameTouched = !!(found.name && found.name !== found.zaloSearchName);
   editingContactDraft = { ...found };
   openContactEditor();
 }
@@ -1252,6 +1268,7 @@ async function triggerRemoteContactScan(scanKind) {
       type: isReset ? 'SCAN_CONTACTS_RESET' : 'SCAN_CONTACTS_MERGE',
       requestedAtMs: Date.now()
     };
+    lastSentCommandId = cmd.commandId;
     const res = await fetch(url, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
