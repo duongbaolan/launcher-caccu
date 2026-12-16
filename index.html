@@ -78,7 +78,7 @@
   <div class="shell hidden" id="portalApp">
     <div class="header">
       <div>
-        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.5</span></h1>
+        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.7</span></h1>
         <p>Đồng bộ 2 chiều qua Cloud/LAN — chỉnh sửa từ xa mà cụ không cần thao tác.</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
@@ -348,6 +348,7 @@
 <script>
 const STORAGE_KEY = 'caccu_remote_portal_conn_v1';
 const CMD_STORAGE_KEY = 'caccu_remote_portal_cmd_v1';
+const DISMISSED_PHONE_STORAGE_KEY = 'caccu_dismissed_phone_help_v1';
 const PALETTE = [
   { bg: '#0F4C81', text: '#FFFFFF' }, { bg: '#0F766E', text: '#FFFFFF' },
   { bg: '#6D28D9', text: '#FFFFFF' }, { bg: '#92400E', text: '#FFFFFF' },
@@ -379,7 +380,8 @@ let state = {
   youtubeTopics: [],
   friendRequests: [],
   declinedFriendRequestNames: [],
-  sentPhoneFriendRequests: []
+  sentPhoneFriendRequests: [],
+  dismissedPhoneHelpRequests: {}
 };
 let logs = [];
 let latestTelemetry = null;
@@ -644,6 +646,48 @@ function updateTelemetryUi(data) {
   }
 }
 
+function loadLocalDismissedPhoneHelp() {
+  try {
+    const raw = localStorage.getItem(DISMISSED_PHONE_STORAGE_KEY);
+    if (!raw) return {};
+    const obj = JSON.parse(raw);
+    return (obj && typeof obj === 'object') ? obj : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function mergeDismissedPhoneHelpMaps(...maps) {
+  const out = {};
+  maps.forEach(m => {
+    if (!m || typeof m !== 'object') return;
+    Object.entries(m).forEach(([k, ts]) => {
+      const digits = String(k || '').replace(/\D+/g, '');
+      const num = Number(ts || 0);
+      if (digits && Number.isFinite(num) && num > 0) {
+        out[digits] = Math.max(out[digits] || 0, num);
+      }
+    });
+  });
+  return out;
+}
+
+function saveLocalDismissedPhoneHelp(map) {
+  try {
+    localStorage.setItem(DISMISSED_PHONE_STORAGE_KEY, JSON.stringify(map || {}));
+  } catch (_) {}
+}
+
+function filterActivePhoneHelpRequests(items, dismissedMap) {
+  return (Array.isArray(items) ? items : []).filter(r => {
+    if (!r || !r.phone) return false;
+    const digits = String(r.phone || '').replace(/\D+/g, '');
+    if (!digits) return false;
+    const disTs = Number((dismissedMap && dismissedMap[digits]) || 0);
+    return Number(r.sentAtMs || 0) > disTs;
+  });
+}
+
 async function pullFromTablet(silentPull = false) {
   const url = resolveRemoteUrl('get');
   if (!url) return showToast('Vui lòng nhập đầy đủ địa chỉ Cloud + Mã máy hoặc địa chỉ LAN!');
@@ -652,6 +696,12 @@ async function pullFromTablet(silentPull = false) {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     if (data && data.config) {
+      const mergedDismissed = mergeDismissedPhoneHelpMaps(
+        loadLocalDismissedPhoneHelp(),
+        state.dismissedPhoneHelpRequests,
+        data.config.dismissedPhoneHelpRequests
+      );
+      saveLocalDismissedPhoneHelp(mergedDismissed);
       state = {
         ...state,
         ...data.config,
@@ -659,7 +709,8 @@ async function pullFromTablet(silentPull = false) {
         youtubeTopics: Array.isArray(data.config.youtubeTopics) ? data.config.youtubeTopics : [],
         friendRequests: Array.isArray(data.config.friendRequests) ? data.config.friendRequests : [],
         declinedFriendRequestNames: Array.isArray(data.config.declinedFriendRequestNames) ? data.config.declinedFriendRequestNames : [],
-        sentPhoneFriendRequests: Array.isArray(data.config.sentPhoneFriendRequests) ? data.config.sentPhoneFriendRequests : []
+        dismissedPhoneHelpRequests: mergedDismissed,
+        sentPhoneFriendRequests: filterActivePhoneHelpRequests(data.config.sentPhoneFriendRequests, mergedDismissed)
       };
       if (state.deviceId && !document.getElementById('deviceIdInput').value.trim()) {
         document.getElementById('deviceIdInput').value = state.deviceId;
@@ -729,16 +780,31 @@ function mergeBeforeCloudPush(localWebState, remoteEnvelope) {
   const mergedRequests = [...(localWebState.friendRequests || []), ...preservedRemoteRequests]
     .filter(fr => !mergedContactKeys.has(normName(fr.name)));
 
+  const mergedDismissedPhoneHelp = mergeDismissedPhoneHelpMaps(
+    loadLocalDismissedPhoneHelp(),
+    localWebState.dismissedPhoneHelpRequests,
+    remoteCfg.dismissedPhoneHelpRequests
+  );
+  saveLocalDismissedPhoneHelp(mergedDismissedPhoneHelp);
+
   const phoneReqMap = new Map();
   (remoteCfg.sentPhoneFriendRequests || []).forEach(r => {
     const p = String(r?.phone || '').replace(/\D+/g, '');
-    if (p) phoneReqMap.set(p, r);
+    if (!p) return;
+    const prev = phoneReqMap.get(p);
+    if (!prev || Number(r.sentAtMs || 0) >= Number(prev.sentAtMs || 0)) {
+      phoneReqMap.set(p, r);
+    }
   });
   (localWebState.sentPhoneFriendRequests || []).forEach(r => {
     const p = String(r?.phone || '').replace(/\D+/g, '');
-    if (p) phoneReqMap.set(p, r);
+    if (!p) return;
+    const prev = phoneReqMap.get(p);
+    if (!prev || Number(r.sentAtMs || 0) >= Number(prev.sentAtMs || 0)) {
+      phoneReqMap.set(p, r);
+    }
   });
-  const mergedPhoneReqs = Array.from(phoneReqMap.values())
+  const mergedPhoneReqs = filterActivePhoneHelpRequests(Array.from(phoneReqMap.values()), mergedDismissedPhoneHelp)
     .sort((a, b) => (b.sentAtMs || 0) - (a.sentAtMs || 0));
 
   const mergedConfig = {
@@ -750,7 +816,8 @@ function mergeBeforeCloudPush(localWebState, remoteEnvelope) {
     lastCompletedCommandId: remoteCfg.lastCompletedCommandId || localWebState.lastCompletedCommandId || '',
     contacts: mergedContacts,
     friendRequests: mergedRequests,
-    sentPhoneFriendRequests: mergedPhoneReqs
+    sentPhoneFriendRequests: mergedPhoneReqs,
+    dismissedPhoneHelpRequests: mergedDismissedPhoneHelp
   };
   return {
     mergedConfig,
@@ -1264,8 +1331,9 @@ function renderPhoneHelpRequests() {
   const listEl = document.getElementById('phoneHelpList');
   const cntEl = document.getElementById('phoneHelpCountLbl');
   if (!card || !listEl || !cntEl) return;
-  const items = Array.isArray(state.sentPhoneFriendRequests) ? state.sentPhoneFriendRequests : [];
-  const needHelp = items.filter(r => r && r.phone);
+  const dismissedMap = mergeDismissedPhoneHelpMaps(loadLocalDismissedPhoneHelp(), state.dismissedPhoneHelpRequests);
+  const needHelp = filterActivePhoneHelpRequests(state.sentPhoneFriendRequests, dismissedMap);
+  state.sentPhoneFriendRequests = needHelp;
   cntEl.textContent = needHelp.length;
   if (needHelp.length === 0) {
     card.classList.add('hidden');
@@ -1286,8 +1354,8 @@ function renderPhoneHelpRequests() {
             ${timeStr ? ' · ' + escHtml(timeStr) : ''}
           </div>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn btn-teal" onclick="createContactFromPhoneHelp('${escHtml(phoneDigits)}')">✓ Tạo Contact Người thân</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <button class="btn btn-teal" onclick="createContactFromPhoneHelp('${escHtml(phoneDigits)}')">+ Tạo Contact</button>
           <button class="btn btn-gray" onclick="dismissPhoneHelp('${escHtml(phoneDigits)}')">Xóa</button>
         </div>
       </div>
@@ -1295,40 +1363,89 @@ function renderPhoneHelpRequests() {
   }).join('');
 }
 
+function markPhoneHelpDismissed(phoneDigits, sentAtMs) {
+  const clean = String(phoneDigits || '').replace(/\D+/g, '');
+  if (!clean) return;
+  const ts = Math.max(Date.now(), Number(sentAtMs || 0));
+  const nextDismissed = mergeDismissedPhoneHelpMaps(
+    loadLocalDismissedPhoneHelp(),
+    state.dismissedPhoneHelpRequests,
+    { [clean]: ts }
+  );
+  state.dismissedPhoneHelpRequests = nextDismissed;
+  saveLocalDismissedPhoneHelp(nextDismissed);
+  state.sentPhoneFriendRequests = filterActivePhoneHelpRequests(state.sentPhoneFriendRequests, nextDismissed);
+}
+
+async function syncPhoneHelpDismissalSilently() {
+  const mode = document.getElementById('connMode')?.value;
+  const url = resolveRemoteUrl('post');
+  if (!url || mode !== 'cloud') return;
+  try {
+    let remoteEnvelope = null;
+    try {
+      const getRes = await fetch(url);
+      if (getRes.ok) remoteEnvelope = await getRes.json();
+    } catch (_) {}
+    const { mergedConfig, mergedLogs, mergedTelemetry } = mergeBeforeCloudPush(state, remoteEnvelope);
+    state = mergedConfig;
+    const devId = document.getElementById('deviceIdInput')?.value?.trim() || state.deviceId;
+    state.deviceId = devId;
+    await fetch(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        deviceId: devId,
+        config: state,
+        recentLogs: mergedLogs,
+        telemetry: mergedTelemetry,
+        updatedAtMs: state.updatedAtMs
+      })
+    });
+  } catch (_) {}
+}
+
 function createContactFromPhoneHelp(phoneDigits) {
   const clean = String(phoneDigits || '').replace(/\D+/g, '');
   const req = (state.sentPhoneFriendRequests || []).find(r => String(r.phone || '').replace(/\D+/g, '') === clean);
   if (!req) return;
   const displayName = (req.displayName && req.displayName.trim()) ? req.displayName.trim() : (req.phone || clean);
-  const exists = (state.contacts || []).some(c => normName(c.zaloSearchName || c.name) === normName(displayName));
-  if (!exists) {
-    const pick = PALETTE[(state.contacts || []).length % PALETTE.length];
-    state.contacts.push({
-      id: 'c-phone-' + Date.now(),
-      name: displayName,
-      zaloSearchName: displayName,
-      relation: 'Kết bạn qua SĐT ' + (req.phone || clean),
-      contactGroup: 'family',
-      isUnknown: false,
-      showOnLauncher: true,
-      cardColor: pick.bg,
-      textColor: pick.text,
-      cropZoom: 1,
-      cropX: 50,
-      cropY: 50,
-      cropRotation: 0,
-      syncSource: 'portal_phone_help'
-    });
-  }
-  state.sentPhoneFriendRequests = (state.sentPhoneFriendRequests || []).filter(r => String(r.phone || '').replace(/\D+/g, '') !== clean);
+  markPhoneHelpDismissed(clean, req.sentAtMs);
   renderZalo();
-  showToast(`Đã tạo Contact "${displayName}" (Người thân · Đang hiện). Bấm UPDATE MÁY CÁC CỤ để đẩy xuống máy cụ!`);
+
+  const used = new Set((state.contacts || []).map(c => c.cardColor));
+  const pick = PALETTE.find(p => !used.has(p.bg)) || PALETTE[0];
+  editingContactId = null;
+  contactNameTouched = true;
+  editingContactDraft = {
+    id: 'c-phone-' + Date.now(),
+    name: displayName,
+    zaloSearchName: displayName,
+    relation: 'SĐT ' + (req.phone || clean),
+    avatarUri: '',
+    cardColor: pick.bg,
+    textColor: pick.text,
+    isUnknown: false,
+    contactGroup: 'other',
+    showOnLauncher: true,
+    cropZoom: 1,
+    cropX: 50,
+    cropY: 50,
+    cropRotation: 0,
+    syncSource: 'portal_phone_help'
+  };
+  openContactEditor();
+  syncPhoneHelpDismissalSilently();
+  showToast(`Đã mở khung tạo Contact cho "${displayName}". Hãy chọn nhóm phân loại rồi bấm Lưu Contact và UPDATE MÁY CÁC CỤ!`);
 }
 
 function dismissPhoneHelp(phoneDigits) {
   const clean = String(phoneDigits || '').replace(/\D+/g, '');
-  state.sentPhoneFriendRequests = (state.sentPhoneFriendRequests || []).filter(r => String(r.phone || '').replace(/\D+/g, '') !== clean);
+  const req = (state.sentPhoneFriendRequests || []).find(r => String(r.phone || '').replace(/\D+/g, '') === clean);
+  markPhoneHelpDismissed(clean, req?.sentAtMs || 0);
   renderZalo();
+  syncPhoneHelpDismissalSilently();
+  showToast('Đã xóa thẻ nhờ kết bạn khỏi danh sách.');
 }
 
 function renderZalo() {
