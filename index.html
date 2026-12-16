@@ -78,7 +78,7 @@
   <div class="shell hidden" id="portalApp">
     <div class="header">
       <div>
-        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.9</span></h1>
+        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.10</span></h1>
         <p>Đồng bộ 2 chiều qua Cloud/LAN — chỉnh sửa từ xa mà cụ không cần thao tác.</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
@@ -170,6 +170,7 @@
                 <button class="btn btn-teal" onclick="batchSetGroup('family')">→ Người thân</button>
                 <button class="btn btn-gray" onclick="batchSetGroup('other')">→ Chưa phân loại</button>
                 <button class="btn btn-amber" onclick="batchSetGroup('unknown')">→ Người lạ</button>
+                <button class="btn" style="background:#c2410c;color:#fff;" onclick="batchSetGroup('not_friend')">→ Chưa kết bạn</button>
                 <button class="btn btn-red" onclick="batchDeleteSelected()">Xóa</button>
               </div>
             </div>
@@ -191,19 +192,19 @@
           <div id="missingZaloCard" class="card hidden" style="border:2px solid #f97316;background:#fff7ed;">
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
               <div>
-                <h3 style="margin:0;color:#9a3412;">Liên hệ không còn trong bạn bè Zalo gốc (<span id="missingZaloCountLbl">0</span>)</h3>
-                <span style="font-size:11px;color:#7c2d12;font-weight:600;">Quét bổ sung phát hiện liên hệ từng đồng bộ không còn trên Zalo gốc — chọn cách xử lý rồi bấm UPDATE MÁY CÁC CỤ</span>
+                <h3 style="margin:0;color:#9a3412;">Liên hệ đã chuyển sang nhóm "Chưa kết bạn" (<span id="missingZaloCountLbl">0</span>)</h3>
+                <span style="font-size:11px;color:#7c2d12;font-weight:600;">Quét bổ sung không còn thấy trong danh sách bạn bè Zalo gốc — đã chuyển sang nhóm Chưa kết bạn; chọn cách xử lý rồi bấm UPDATE MÁY CÁC CỤ</span>
               </div>
             </div>
             <div id="missingZaloList" style="display:flex;flex-direction:column;gap:8px;"></div>
           </div>
 
-          <!-- Sent / Need Family Help Phone Friend Requests Card -->
+          <!-- Sent / Accepted / Need Family Help Friend Requests Card -->
           <div id="phoneHelpCard" class="card hidden" style="border:1px solid #fcd34d;background:#fffbeb;">
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
               <div>
-                <h3 style="margin:0;color:#92400e;">Nhờ con cháu kết bạn hộ / SĐT cụ vừa tìm (<span id="phoneHelpCountLbl">0</span>)</h3>
-                <span style="font-size:11px;color:#78350f;font-weight:600;">Nếu Zalo trên máy cụ chặn nút tự động hoặc cụ cần kết bạn qua SĐT, thông tin sẽ hiện ở đây để con cháu hỗ trợ</span>
+                <h3 style="margin:0;color:#92400e;">Gợi ý tạo Contact (Đã đồng ý kết bạn / Nhờ con cháu qua SĐT) (<span id="phoneHelpCountLbl">0</span>)</h3>
+                <span style="font-size:11px;color:#78350f;font-weight:600;">Khi bên kia đồng ý kết bạn (hoặc cần con cháu kết bạn hộ qua SĐT), thẻ sẽ nổi bật tại đây để con cháu bấm "+ Tạo Contact" cho cụ</span>
               </div>
             </div>
             <div id="phoneHelpList" style="display:flex;flex-direction:column;gap:8px;"></div>
@@ -232,6 +233,7 @@
                   <option value="family">Người thân</option>
                   <option value="other">Chưa phân loại</option>
                   <option value="unknown">Người lạ</option>
+                  <option value="not_friend">Chưa kết bạn</option>
                 </select>
               </div>
             </div>
@@ -421,13 +423,14 @@ function normName(raw) {
 
 function getEffectiveGroup(c) {
   const g = String(c?.contactGroup || '').trim().toLowerCase();
-  if (g === 'family' || g === 'unknown' || g === 'other') return g;
+  if (g === 'family' || g === 'unknown' || g === 'other' || g === 'not_friend') return g;
   return c?.isUnknown ? 'unknown' : 'family';
 }
 
 function groupLabel(g) {
   if (g === 'family') return 'Người thân';
   if (g === 'unknown') return 'Người lạ';
+  if (g === 'not_friend') return 'Chưa kết bạn';
   return 'Chưa phân loại';
 }
 
@@ -668,15 +671,29 @@ function loadLocalDismissedPhoneHelp() {
   }
 }
 
+function normalizePhoneHelpKey(rawKey, fallbackName = '') {
+  const raw = String(rawKey || '').trim().toLowerCase();
+  if (raw.startsWith('name:')) return raw;
+  const digits = raw.replace(/\D+/g, '');
+  if (digits.length >= 6) return digits;
+  if (raw) return raw;
+  const n = normName(fallbackName);
+  return n ? ('name:' + n) : '';
+}
+
+function latestPhoneReqTs(r) {
+  return Math.max(Number(r?.sentAtMs || 0), Number(r?.acceptedAtMs || 0));
+}
+
 function mergeDismissedPhoneHelpMaps(...maps) {
   const out = {};
   maps.forEach(m => {
     if (!m || typeof m !== 'object') return;
     Object.entries(m).forEach(([k, ts]) => {
-      const digits = String(k || '').replace(/\D+/g, '');
+      const key = normalizePhoneHelpKey(k);
       const num = Number(ts || 0);
-      if (digits && Number.isFinite(num) && num > 0) {
-        out[digits] = Math.max(out[digits] || 0, num);
+      if (key && Number.isFinite(num) && num > 0) {
+        out[key] = Math.max(out[key] || 0, num);
       }
     });
   });
@@ -691,11 +708,11 @@ function saveLocalDismissedPhoneHelp(map) {
 
 function filterActivePhoneHelpRequests(items, dismissedMap) {
   return (Array.isArray(items) ? items : []).filter(r => {
-    if (!r || !r.phone) return false;
-    const digits = String(r.phone || '').replace(/\D+/g, '');
-    if (!digits) return false;
-    const disTs = Number((dismissedMap && dismissedMap[digits]) || 0);
-    return Number(r.sentAtMs || 0) > disTs;
+    if (!r) return false;
+    const key = normalizePhoneHelpKey(r.phone, r.displayName);
+    if (!key) return false;
+    const disTs = Number((dismissedMap && dismissedMap[key]) || 0);
+    return latestPhoneReqTs(r) > disTs;
   });
 }
 
@@ -795,8 +812,11 @@ function mergeBeforeCloudPush(localWebState, remoteEnvelope) {
     if (!remoteHasNewerScan) return c;
     const rc = remoteContactByKey.get(normName(c.zaloSearchName || c.name)) || remoteContactByKey.get(normName(c.name));
     if (!rc) return c;
+    const shouldSyncNotFriend = rc.notInZaloFriends && !c.missingAcknowledged && rc.contactGroup === 'not_friend';
     return {
       ...c,
+      contactGroup: shouldSyncNotFriend ? 'not_friend' : c.contactGroup,
+      isUnknown: shouldSyncNotFriend ? true : c.isUnknown,
       notInZaloFriends: !!rc.notInZaloFriends,
       missingAcknowledged: rc.notInZaloFriends ? (!!c.missingAcknowledged || !!rc.missingAcknowledged) : false
     };
@@ -816,24 +836,28 @@ function mergeBeforeCloudPush(localWebState, remoteEnvelope) {
   saveLocalDismissedPhoneHelp(mergedDismissedPhoneHelp);
 
   const phoneReqMap = new Map();
-  (remoteCfg.sentPhoneFriendRequests || []).forEach(r => {
-    const p = String(r?.phone || '').replace(/\D+/g, '');
-    if (!p) return;
-    const prev = phoneReqMap.get(p);
-    if (!prev || Number(r.sentAtMs || 0) >= Number(prev.sentAtMs || 0)) {
-      phoneReqMap.set(p, r);
+  const upsertPhoneReq = (r) => {
+    const key = normalizePhoneHelpKey(r?.phone, r?.displayName);
+    if (!key) return;
+    const prev = phoneReqMap.get(key);
+    if (!prev) {
+      phoneReqMap.set(key, r);
+      return;
     }
-  });
-  (localWebState.sentPhoneFriendRequests || []).forEach(r => {
-    const p = String(r?.phone || '').replace(/\D+/g, '');
-    if (!p) return;
-    const prev = phoneReqMap.get(p);
-    if (!prev || Number(r.sentAtMs || 0) >= Number(prev.sentAtMs || 0)) {
-      phoneReqMap.set(p, r);
+    const prevTs = latestPhoneReqTs(prev);
+    const curTs = latestPhoneReqTs(r);
+    const curAccepted = String(r?.status || '').toUpperCase() === 'ACCEPTED';
+    const prevAccepted = String(prev?.status || '').toUpperCase() === 'ACCEPTED';
+    if ((curAccepted && !prevAccepted && curTs + 60000 >= Number(prev?.sentAtMs || 0)) ||
+        (!prevAccepted && curTs >= prevTs) ||
+        (curAccepted && prevAccepted && curTs >= prevTs)) {
+      phoneReqMap.set(key, r);
     }
-  });
+  };
+  (remoteCfg.sentPhoneFriendRequests || []).forEach(upsertPhoneReq);
+  (localWebState.sentPhoneFriendRequests || []).forEach(upsertPhoneReq);
   const mergedPhoneReqs = filterActivePhoneHelpRequests(Array.from(phoneReqMap.values()), mergedDismissedPhoneHelp)
-    .sort((a, b) => (b.sentAtMs || 0) - (a.sentAtMs || 0));
+    .sort((a, b) => latestPhoneReqTs(b) - latestPhoneReqTs(a));
 
   const mergedConfig = {
     ...localWebState,
@@ -989,7 +1013,13 @@ function batchSetVisibility(show) {
 function batchSetGroup(groupKey) {
   if (selectedBatchIds.size === 0) return showToast('Vui lòng tích chọn ít nhất 1 liên hệ!');
   state.contacts = (state.contacts || []).map(c => selectedBatchIds.has(c.id)
-    ? { ...c, contactGroup: groupKey, isUnknown: groupKey === 'unknown' }
+    ? {
+        ...c,
+        contactGroup: groupKey,
+        isUnknown: groupKey !== 'family',
+        notInZaloFriends: groupKey === 'not_friend' ? true : (groupKey === 'family' ? false : c.notInZaloFriends),
+        missingAcknowledged: (groupKey === 'family' || groupKey === 'not_friend') ? true : c.missingAcknowledged
+      }
     : c
   );
   renderZalo();
@@ -1182,7 +1212,13 @@ function saveContact() {
   editingContactDraft.zaloSearchName = document.getElementById('cZaloSearch').value.trim() || name;
   editingContactDraft.relation = document.getElementById('cRel').value.trim();
   editingContactDraft.contactGroup = grp;
-  editingContactDraft.isUnknown = (grp === 'unknown');
+  editingContactDraft.isUnknown = (grp !== 'family');
+  if (grp === 'not_friend') {
+    editingContactDraft.notInZaloFriends = true;
+  } else if (grp === 'family') {
+    editingContactDraft.notInZaloFriends = false;
+    editingContactDraft.missingAcknowledged = true;
+  }
   editingContactDraft.cropZoom = Number(document.getElementById('cZoom').value || 1);
   editingContactDraft.cropX = Number(document.getElementById('cCropX').value ?? 50);
   editingContactDraft.cropY = Number(document.getElementById('cCropY').value ?? 50);
@@ -1289,14 +1325,31 @@ function renderAll() {
   renderLogs();
 }
 
+function updateZaloAttentionBadge() {
+  const activeReqs = (state.friendRequests || []).filter(fr => {
+    const st = getEffectiveFriendStatus(fr);
+    return st === 'pending_family' || st === 'waiting_elder';
+  });
+  const dismissedMap = mergeDismissedPhoneHelpMaps(loadLocalDismissedPhoneHelp(), state.dismissedPhoneHelpRequests);
+  const needHelp = filterActivePhoneHelpRequests(state.sentPhoneFriendRequests, dismissedMap);
+  const attentionReqs = needHelp.filter(r => {
+    const st = String(r.status || 'SENT').toUpperCase();
+    return st === 'ACCEPTED' || st === 'NEEDS_FAMILY_HELP';
+  });
+  const total = activeReqs.length + attentionReqs.length;
+  const navBadge = document.getElementById('zaloReqCountBadge');
+  if (navBadge) {
+    navBadge.innerHTML = total > 0 ? `<span class="badge badge-warn">${total}</span>` : '';
+  }
+}
+
 function renderFriendRequests() {
   const activeReqs = (state.friendRequests || []).filter(fr => {
     const st = getEffectiveFriendStatus(fr);
     return st === 'pending_family' || st === 'waiting_elder';
   });
   document.getElementById('frCountLbl').textContent = activeReqs.length;
-  const navBadge = document.getElementById('zaloReqCountBadge');
-  navBadge.innerHTML = activeReqs.length > 0 ? `<span class="badge badge-warn">${activeReqs.length}</span>` : '';
+  updateZaloAttentionBadge();
 
   const listEl = document.getElementById('friendRequestList');
   if (activeReqs.length === 0) {
@@ -1360,9 +1413,16 @@ function renderPhoneHelpRequests() {
   const cntEl = document.getElementById('phoneHelpCountLbl');
   if (!card || !listEl || !cntEl) return;
   const dismissedMap = mergeDismissedPhoneHelpMaps(loadLocalDismissedPhoneHelp(), state.dismissedPhoneHelpRequests);
-  const needHelp = filterActivePhoneHelpRequests(state.sentPhoneFriendRequests, dismissedMap);
+  const needHelp = filterActivePhoneHelpRequests(state.sentPhoneFriendRequests, dismissedMap)
+    .sort((a, b) => {
+      const aAcc = String(a?.status || '').toUpperCase() === 'ACCEPTED' ? 1 : 0;
+      const bAcc = String(b?.status || '').toUpperCase() === 'ACCEPTED' ? 1 : 0;
+      if (aAcc !== bAcc) return bAcc - aAcc;
+      return latestPhoneReqTs(b) - latestPhoneReqTs(a);
+    });
   state.sentPhoneFriendRequests = needHelp;
   cntEl.textContent = needHelp.length;
+  updateZaloAttentionBadge();
   if (needHelp.length === 0) {
     card.classList.add('hidden');
     listEl.innerHTML = '';
@@ -1370,31 +1430,41 @@ function renderPhoneHelpRequests() {
   }
   card.classList.remove('hidden');
   listEl.innerHTML = needHelp.map(r => {
-    const isHelp = String(r.status || 'SENT').toUpperCase() === 'NEEDS_FAMILY_HELP';
-    const timeStr = r.sentAtMs ? new Date(r.sentAtMs).toLocaleString('vi-VN') : '';
+    const st = String(r.status || 'SENT').toUpperCase();
+    const isAccepted = st === 'ACCEPTED';
+    const isHelp = st === 'NEEDS_FAMILY_HELP';
+    const eventTs = latestPhoneReqTs(r);
+    const timeStr = eventTs ? new Date(eventTs).toLocaleString('vi-VN') : '';
+    const reqKey = normalizePhoneHelpKey(r.phone, r.displayName);
     const phoneDigits = String(r.phone || '').replace(/\D+/g, '');
+    const showPhoneParen = phoneDigits.length >= 6 && !String(r.phone || '').startsWith('name:');
+    const borderCol = isAccepted ? '#10b981' : (isHelp ? '#f59e0b' : '#cbd5e1');
+    const bgCol = isAccepted ? '#ecfdf5' : '#fff';
+    const statusCol = isAccepted ? '#047857' : (isHelp ? '#b45309' : '#0369a1');
+    const statusText = isAccepted
+      ? '✅ ĐÃ ĐỒNG Ý KẾT BẠN — Bấm "+ Tạo Contact" để chọn nhóm & thêm cho cụ'
+      : (isHelp ? '⚠️ Cần con cháu kết bạn hộ trên Zalo & tạo Contact' : '✓ Đã gửi lời mời kết bạn trên Zalo (đang chờ đồng ý)');
     return `
-      <div style="border:1px solid ${isHelp ? '#f59e0b' : '#cbd5e1'};background:#fff;border-radius:10px;padding:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+      <div style="border:${isAccepted ? '2px' : '1px'} solid ${borderCol};background:${bgCol};border-radius:10px;padding:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
         <div>
-          <div style="font-weight:800;font-size:14px;">${escHtml(r.displayName || r.phone)} <span style="font-weight:600;color:#475569;">(${escHtml(r.phone)})</span></div>
-          <div style="font-size:12px;color:${isHelp ? '#b45309' : '#0369a1'};font-weight:700;">
-            ${isHelp ? '⚠️ Cần con cháu kết bạn hộ trên Zalo & tạo Contact' : '✓ Đã gửi lời mời kết bạn trên Zalo'}
-            ${timeStr ? ' · ' + escHtml(timeStr) : ''}
+          <div style="font-weight:800;font-size:14px;">${escHtml(r.displayName || r.phone)}${showPhoneParen ? ` <span style="font-weight:600;color:#475569;">(${escHtml(r.phone)})</span>` : ''}</div>
+          <div style="font-size:12px;color:${statusCol};font-weight:700;">
+            ${statusText}${timeStr ? ' · ' + escHtml(timeStr) : ''}
           </div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-          <button class="btn btn-teal" onclick="createContactFromPhoneHelp('${escHtml(phoneDigits)}')">+ Tạo Contact</button>
-          <button class="btn btn-gray" onclick="dismissPhoneHelp('${escHtml(phoneDigits)}')">Xóa</button>
+          <button class="btn ${isAccepted ? 'btn-green' : 'btn-teal'}" onclick="createContactFromPhoneHelp('${escHtml(reqKey)}')">+ Tạo Contact</button>
+          <button class="btn btn-gray" onclick="dismissPhoneHelp('${escHtml(reqKey)}')">Xóa</button>
         </div>
       </div>
     `;
   }).join('');
 }
 
-function markPhoneHelpDismissed(phoneDigits, sentAtMs) {
-  const clean = String(phoneDigits || '').replace(/\D+/g, '');
+function markPhoneHelpDismissed(reqKey, refTs) {
+  const clean = normalizePhoneHelpKey(reqKey);
   if (!clean) return;
-  const ts = Math.max(Date.now(), Number(sentAtMs || 0));
+  const ts = Math.max(Date.now(), Number(refTs || 0));
   const nextDismissed = mergeDismissedPhoneHelpMaps(
     loadLocalDismissedPhoneHelp(),
     state.dismissedPhoneHelpRequests,
@@ -1433,23 +1503,25 @@ async function syncPhoneHelpDismissalSilently() {
   } catch (_) {}
 }
 
-function createContactFromPhoneHelp(phoneDigits) {
-  const clean = String(phoneDigits || '').replace(/\D+/g, '');
-  const req = (state.sentPhoneFriendRequests || []).find(r => String(r.phone || '').replace(/\D+/g, '') === clean);
+function createContactFromPhoneHelp(reqKey) {
+  const clean = normalizePhoneHelpKey(reqKey);
+  const req = (state.sentPhoneFriendRequests || []).find(r => normalizePhoneHelpKey(r.phone, r.displayName) === clean);
   if (!req) return;
   const displayName = (req.displayName && req.displayName.trim()) ? req.displayName.trim() : (req.phone || clean);
-  markPhoneHelpDismissed(clean, req.sentAtMs);
+  markPhoneHelpDismissed(clean, latestPhoneReqTs(req));
   renderZalo();
 
   const used = new Set((state.contacts || []).map(c => c.cardColor));
   const pick = PALETTE.find(p => !used.has(p.bg)) || PALETTE[0];
   editingContactId = null;
   contactNameTouched = true;
+  const phoneDigits = String(req.phone || '').replace(/\D+/g, '');
+  const relNote = (phoneDigits.length >= 6 && !String(req.phone || '').startsWith('name:')) ? ('SĐT ' + req.phone) : '';
   editingContactDraft = {
     id: 'c-phone-' + Date.now(),
     name: displayName,
     zaloSearchName: displayName,
-    relation: 'SĐT ' + (req.phone || clean),
+    relation: relNote,
     avatarUri: '',
     cardColor: pick.bg,
     textColor: pick.text,
@@ -1467,13 +1539,13 @@ function createContactFromPhoneHelp(phoneDigits) {
   showToast(`Đã mở khung tạo Contact cho "${displayName}". Hãy chọn nhóm phân loại rồi bấm Lưu Contact và UPDATE MÁY CÁC CỤ!`);
 }
 
-function dismissPhoneHelp(phoneDigits) {
-  const clean = String(phoneDigits || '').replace(/\D+/g, '');
-  const req = (state.sentPhoneFriendRequests || []).find(r => String(r.phone || '').replace(/\D+/g, '') === clean);
-  markPhoneHelpDismissed(clean, req?.sentAtMs || 0);
+function dismissPhoneHelp(reqKey) {
+  const clean = normalizePhoneHelpKey(reqKey);
+  const req = (state.sentPhoneFriendRequests || []).find(r => normalizePhoneHelpKey(r.phone, r.displayName) === clean);
+  markPhoneHelpDismissed(clean, latestPhoneReqTs(req));
   renderZalo();
   syncPhoneHelpDismissalSilently();
-  showToast('Đã xóa thẻ nhờ kết bạn khỏi danh sách.');
+  showToast('Đã xóa thông báo kết bạn khỏi danh sách.');
 }
 
 function renderMissingZaloContacts() {
@@ -1505,7 +1577,7 @@ function renderMissingZaloContacts() {
             <button class="btn btn-red" onclick="handleMissingContactAction('${escHtml(c.id)}','delete')">Xóa khỏi danh sách</button>
             <button class="btn btn-amber" onclick="handleMissingContactAction('${escHtml(c.id)}','unknown')">→ Người lạ</button>
             <button class="btn btn-blue" onclick="handleMissingContactAction('${escHtml(c.id)}','other')">→ Chưa phân loại</button>
-            <button class="btn btn-teal" onclick="handleMissingContactAction('${escHtml(c.id)}','keep')">✓ Giữ hiển thị (có đánh dấu)</button>
+            <button class="btn btn-teal" onclick="handleMissingContactAction('${escHtml(c.id)}','keep')">✓ Giữ ở Chưa kết bạn</button>
           </div>
         </div>
       </div>
@@ -1532,8 +1604,8 @@ function handleMissingContactAction(id, action) {
     if (action === 'other') {
       return { ...c, contactGroup: 'other', isUnknown: false, notInZaloFriends: true, missingAcknowledged: true };
     }
-    // 'keep': keep visible on Launcher while preserving the notInZaloFriends indicator
-    return { ...c, showOnLauncher: true, notInZaloFriends: true, missingAcknowledged: true };
+    // 'keep': keep inside the "Chưa kết bạn" group with clear visual distinction
+    return { ...c, contactGroup: 'not_friend', isUnknown: true, showOnLauncher: true, notInZaloFriends: true, missingAcknowledged: true };
   });
   renderZalo();
   showToast('Đã cập nhật xử lý liên hệ. Bấm UPDATE MÁY CÁC CỤ để đẩy xuống máy cụ!');
@@ -1559,14 +1631,18 @@ function renderZalo() {
     const avatarHtml = hasImg
       ? `<img src="${escHtml(c.avatarUri)}" style="width:100%;height:100%;object-fit:cover;transform:rotate(${rot}deg);" alt="" />`
       : `<span style="color:#fff;font-weight:800;font-size:15px;">${escHtml((c.name||'?').trim().slice(0,2).toUpperCase())}</span>`;
+    const isNotFriend = grp === 'not_friend' || !!c.notInZaloFriends;
+    const cardBorder = isChecked ? '2px solid #2563eb' : (isNotFriend ? '2px solid #f97316' : '1px solid #cbd5e1');
+    const cardBg = isChecked ? '#eff6ff' : (isNotFriend ? '#fff7ed' : '#fff');
+    const metaColor = isNotFriend ? '#c2410c' : (visible ? '#0369a1' : '#64748b');
     return `
-    <div class="card" style="display:flex;align-items:center;justify-content:space-between;margin:0;border:${isChecked ? '2px solid #2563eb' : '1px solid #cbd5e1'};background:${isChecked ? '#eff6ff' : '#fff'};gap:8px;">
+    <div class="card" style="display:flex;align-items:center;justify-content:space-between;margin:0;border:${cardBorder};background:${cardBg};gap:8px;">
       <div style="display:flex;align-items:center;gap:10px;min-width:0;">
         <input type="checkbox" style="width:20px;height:20px;cursor:pointer;flex-shrink:0;" ${isChecked ? 'checked' : ''} onchange="toggleBatchCheck('${escHtml(c.id)}', this.checked)" />
-        <div style="width:48px;height:48px;border-radius:10px;background:${escHtml(c.cardColor || '#0F4C81')};overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${avatarHtml}</div>
+        <div style="width:48px;height:48px;border-radius:10px;background:${escHtml(c.cardColor || '#0F4C81')};overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0;border:${isNotFriend ? '2px solid #ea580c' : '0'};">${avatarHtml}</div>
         <div style="min-width:0;">
-          <div style="font-weight:800;">${escHtml(c.name)} ${c.notInZaloFriends ? '<span class="badge badge-warn" style="margin-left:4px;">Không còn trên Zalo</span>' : ''}</div>
-          <div style="font-size:12px;color:${visible ? '#0369a1' : '#64748b'};font-weight:${visible ? '700' : '400'};">
+          <div style="font-weight:800;">${escHtml(c.name)} ${isNotFriend ? '<span class="badge badge-warn" style="margin-left:4px;">Chưa kết bạn</span>' : ''}</div>
+          <div style="font-size:12px;color:${metaColor};font-weight:${(visible || isNotFriend) ? '700' : '400'};">
             ${visible ? 'Đang hiện' : 'Đang ẩn'} · ${groupLabel(grp)}${c.relation ? ' · ' + escHtml(c.relation) : ''}
           </div>
         </div>
