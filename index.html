@@ -78,7 +78,7 @@
   <div class="shell hidden" id="portalApp">
     <div class="header">
       <div>
-        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.7</span></h1>
+        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.8</span></h1>
         <p>Đồng bộ 2 chiều qua Cloud/LAN — chỉnh sửa từ xa mà cụ không cần thao tác.</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
@@ -185,6 +185,17 @@
               <button class="btn btn-blue" onclick="triggerRemoteFriendScan()">⟳ Quét lời mời từ máy cụ</button>
             </div>
             <div id="friendRequestList" style="display:flex;flex-direction:column;gap:10px;"></div>
+          </div>
+
+          <!-- Missing from Zalo Friends Warning Card -->
+          <div id="missingZaloCard" class="card hidden" style="border:2px solid #f97316;background:#fff7ed;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;color:#9a3412;">Liên hệ không còn trong bạn bè Zalo gốc (<span id="missingZaloCountLbl">0</span>)</h3>
+                <span style="font-size:11px;color:#7c2d12;font-weight:600;">Quét bổ sung phát hiện liên hệ từng đồng bộ không còn trên Zalo gốc — chọn cách xử lý rồi bấm UPDATE MÁY CÁC CỤ</span>
+              </div>
+            </div>
+            <div id="missingZaloList" style="display:flex;flex-direction:column;gap:8px;"></div>
           </div>
 
           <!-- Sent / Need Family Help Phone Friend Requests Card -->
@@ -773,7 +784,24 @@ function mergeBeforeCloudPush(localWebState, remoteEnvelope) {
   });
 
   const nextVersion = Math.max(localWebState.configVersion || 1, remoteCfg.configVersion || 1) + 1;
-  const mergedContacts = [...(localWebState.contacts || []), ...preservedRecentContacts];
+  const remoteContactByKey = new Map();
+  (remoteCfg.contacts || []).forEach(c => {
+    const k1 = normName(c.zaloSearchName || c.name);
+    const k2 = normName(c.name);
+    if (k1) remoteContactByKey.set(k1, c);
+    if (k2) remoteContactByKey.set(k2, c);
+  });
+  const baseWebContacts = (localWebState.contacts || []).map(c => {
+    if (!remoteHasNewerScan) return c;
+    const rc = remoteContactByKey.get(normName(c.zaloSearchName || c.name)) || remoteContactByKey.get(normName(c.name));
+    if (!rc) return c;
+    return {
+      ...c,
+      notInZaloFriends: !!rc.notInZaloFriends,
+      missingAcknowledged: rc.notInZaloFriends ? (!!c.missingAcknowledged || !!rc.missingAcknowledged) : false
+    };
+  });
+  const mergedContacts = [...baseWebContacts, ...preservedRecentContacts];
   const mergedContactKeys = new Set(
     mergedContacts.flatMap(c => [normName(c.name), normName(c.zaloSearchName)]).filter(Boolean)
   );
@@ -1044,7 +1072,7 @@ async function triggerRemoteFriendScan() {
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     setRemoteCmdStatus(`⏳ Đã gửi lệnh (${sentAt}) — chờ máy nhận`, 'info');
-    showToast('Đã gửi lệnh quét lời mời xuống máy cụ (chỉ chạy khi máy mở khóa & rảnh).');
+    showToast('Đã gửi lệnh quét lời mời — máy sẽ chạy ngay nếu màn hình đang sáng & rảnh.');
     startCommandWatchPolling();
   } catch (e) {
     showToast('Không gửi được lệnh quét từ xa: ' + e.message);
@@ -1448,6 +1476,70 @@ function dismissPhoneHelp(phoneDigits) {
   showToast('Đã xóa thẻ nhờ kết bạn khỏi danh sách.');
 }
 
+function renderMissingZaloContacts() {
+  const card = document.getElementById('missingZaloCard');
+  const listEl = document.getElementById('missingZaloList');
+  const cntEl = document.getElementById('missingZaloCountLbl');
+  if (!card || !listEl || !cntEl) return;
+  const flagged = (state.contacts || []).filter(c => !!c.notInZaloFriends && !c.missingAcknowledged);
+  cntEl.textContent = flagged.length;
+  if (flagged.length === 0) {
+    card.classList.add('hidden');
+    listEl.innerHTML = '';
+    return;
+  }
+  card.classList.remove('hidden');
+  listEl.innerHTML = flagged.map(c => {
+    const grp = getEffectiveGroup(c);
+    const visible = c.showOnLauncher !== false;
+    return `
+      <div style="border:1px solid #fdba74;background:#fff;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:800;font-size:14px;">${escHtml(c.name)}</div>
+            <div style="font-size:12px;color:#9a3412;font-weight:700;">
+              ⚠️ Không còn trong bạn bè Zalo gốc · ${visible ? 'Đang hiện' : 'Đang ẩn'} · ${groupLabel(grp)}
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-gray" onclick="handleMissingContactAction('${escHtml(c.id)}','hide')">Ẩn khỏi danh sách</button>
+            <button class="btn btn-amber" onclick="handleMissingContactAction('${escHtml(c.id)}','unknown')">→ Người lạ</button>
+            <button class="btn btn-blue" onclick="handleMissingContactAction('${escHtml(c.id)}','other')">→ Chưa phân loại</button>
+            <button class="btn btn-teal" onclick="handleMissingContactAction('${escHtml(c.id)}','keep')">✓ Vẫn hiển thị (giữ đánh dấu)</button>
+            <button class="btn btn-red" onclick="handleMissingContactAction('${escHtml(c.id)}','delete')">Xóa</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function handleMissingContactAction(id, action) {
+  if (action === 'delete') {
+    state.contacts = (state.contacts || []).filter(c => c.id !== id);
+    selectedBatchIds.delete(id);
+    renderZalo();
+    showToast('Đã xóa liên hệ không còn trên Zalo. Bấm UPDATE MÁY CÁC CỤ để đồng bộ!');
+    return;
+  }
+  state.contacts = (state.contacts || []).map(c => {
+    if (c.id !== id) return c;
+    if (action === 'hide') {
+      return { ...c, showOnLauncher: false, notInZaloFriends: true, missingAcknowledged: true };
+    }
+    if (action === 'unknown') {
+      return { ...c, contactGroup: 'unknown', isUnknown: true, notInZaloFriends: true, missingAcknowledged: true };
+    }
+    if (action === 'other') {
+      return { ...c, contactGroup: 'other', isUnknown: false, notInZaloFriends: true, missingAcknowledged: true };
+    }
+    // 'keep': keep visible on Launcher while preserving the notInZaloFriends indicator
+    return { ...c, showOnLauncher: true, notInZaloFriends: true, missingAcknowledged: true };
+  });
+  renderZalo();
+  showToast('Đã cập nhật xử lý liên hệ. Bấm UPDATE MÁY CÁC CỤ để đẩy xuống máy cụ!');
+}
+
 function renderZalo() {
   document.getElementById('chkUnknown').checked = !!state.showUnknownContacts;
   document.getElementById('chkAllowFriend').checked = !!state.allowElderlyAcceptFriendRequest;
@@ -1456,6 +1548,7 @@ function renderZalo() {
   document.getElementById('batchCountLbl').textContent = selectedBatchIds.size;
 
   renderFriendRequests();
+  renderMissingZaloContacts();
   renderPhoneHelpRequests();
 
   document.getElementById('contactList').innerHTML = (state.contacts || []).map(c => {
@@ -1473,7 +1566,7 @@ function renderZalo() {
         <input type="checkbox" style="width:20px;height:20px;cursor:pointer;flex-shrink:0;" ${isChecked ? 'checked' : ''} onchange="toggleBatchCheck('${escHtml(c.id)}', this.checked)" />
         <div style="width:48px;height:48px;border-radius:10px;background:${escHtml(c.cardColor || '#0F4C81')};overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${avatarHtml}</div>
         <div style="min-width:0;">
-          <div style="font-weight:800;">${escHtml(c.name)}</div>
+          <div style="font-weight:800;">${escHtml(c.name)} ${c.notInZaloFriends ? '<span class="badge badge-warn" style="margin-left:4px;">Không còn trên Zalo</span>' : ''}</div>
           <div style="font-size:12px;color:${visible ? '#0369a1' : '#64748b'};font-weight:${visible ? '700' : '400'};">
             ${visible ? 'Đang hiện' : 'Đang ẩn'} · ${groupLabel(grp)}${c.relation ? ' · ' + escHtml(c.relation) : ''}
           </div>
