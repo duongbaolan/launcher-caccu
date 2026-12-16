@@ -78,7 +78,7 @@
   <div class="shell hidden" id="portalApp">
     <div class="header">
       <div>
-        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.8</span></h1>
+        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.9</span></h1>
         <p>Đồng bộ 2 chiều qua Cloud/LAN — chỉnh sửa từ xa mà cụ không cần thao tác.</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
@@ -1502,11 +1502,10 @@ function renderMissingZaloContacts() {
             </div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn btn-gray" onclick="handleMissingContactAction('${escHtml(c.id)}','hide')">Ẩn khỏi danh sách</button>
+            <button class="btn btn-red" onclick="handleMissingContactAction('${escHtml(c.id)}','delete')">Xóa khỏi danh sách</button>
             <button class="btn btn-amber" onclick="handleMissingContactAction('${escHtml(c.id)}','unknown')">→ Người lạ</button>
             <button class="btn btn-blue" onclick="handleMissingContactAction('${escHtml(c.id)}','other')">→ Chưa phân loại</button>
-            <button class="btn btn-teal" onclick="handleMissingContactAction('${escHtml(c.id)}','keep')">✓ Vẫn hiển thị (giữ đánh dấu)</button>
-            <button class="btn btn-red" onclick="handleMissingContactAction('${escHtml(c.id)}','delete')">Xóa</button>
+            <button class="btn btn-teal" onclick="handleMissingContactAction('${escHtml(c.id)}','keep')">✓ Giữ hiển thị (có đánh dấu)</button>
           </div>
         </div>
       </div>
