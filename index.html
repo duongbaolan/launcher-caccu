@@ -78,7 +78,7 @@
   <div class="shell hidden" id="portalApp">
     <div class="header">
       <div>
-        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.3</span></h1>
+        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.5</span></h1>
         <p>Đồng bộ 2 chiều qua Cloud/LAN — chỉnh sửa từ xa mà cụ không cần thao tác.</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
@@ -185,6 +185,17 @@
               <button class="btn btn-blue" onclick="triggerRemoteFriendScan()">⟳ Quét lời mời từ máy cụ</button>
             </div>
             <div id="friendRequestList" style="display:flex;flex-direction:column;gap:10px;"></div>
+          </div>
+
+          <!-- Sent / Need Family Help Phone Friend Requests Card -->
+          <div id="phoneHelpCard" class="card hidden" style="border:1px solid #fcd34d;background:#fffbeb;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;color:#92400e;">Nhờ con cháu kết bạn hộ / SĐT cụ vừa tìm (<span id="phoneHelpCountLbl">0</span>)</h3>
+                <span style="font-size:11px;color:#78350f;font-weight:600;">Nếu Zalo trên máy cụ chặn nút tự động hoặc cụ cần kết bạn qua SĐT, thông tin sẽ hiện ở đây để con cháu hỗ trợ</span>
+              </div>
+            </div>
+            <div id="phoneHelpList" style="display:flex;flex-direction:column;gap:8px;"></div>
           </div>
 
           <div id="contactEditor" class="card hidden" style="border:2px solid #0284c7;">
@@ -336,6 +347,7 @@
 
 <script>
 const STORAGE_KEY = 'caccu_remote_portal_conn_v1';
+const CMD_STORAGE_KEY = 'caccu_remote_portal_cmd_v1';
 const PALETTE = [
   { bg: '#0F4C81', text: '#FFFFFF' }, { bg: '#0F766E', text: '#FFFFFF' },
   { bg: '#6D28D9', text: '#FFFFFF' }, { bg: '#92400E', text: '#FFFFFF' },
@@ -366,11 +378,13 @@ let state = {
   contacts: [],
   youtubeTopics: [],
   friendRequests: [],
-  declinedFriendRequestNames: []
+  declinedFriendRequestNames: [],
+  sentPhoneFriendRequests: []
 };
 let logs = [];
 let latestTelemetry = null;
-let lastSentCommandId = '';
+let lastSentCommandId = localStorage.getItem(CMD_STORAGE_KEY) || '';
+let cmdWatchTimer = null;
 let logsNewestFirst = true;
 let selectedBatchIds = new Set();
 let editingContactId = null;
@@ -479,7 +493,10 @@ function verifyPin() {
     document.getElementById('pinGate').classList.add('hidden');
     document.getElementById('portalApp').classList.remove('hidden');
     renderAll();
-    if (resolveRemoteUrl('get')) pullFromTablet();
+    if (resolveRemoteUrl('get')) {
+      pullFromTablet();
+      if (lastSentCommandId) startCommandWatchPolling();
+    }
   } else {
     document.getElementById('pinErr').textContent = 'Mã PIN chưa đúng. Vui lòng thử lại.';
     setTimeout(() => { pinBuffer = ''; renderPinDots(); }, 400);
@@ -529,8 +546,83 @@ function setRemoteCmdStatus(text, type) {
     el.textContent = '';
     return;
   }
-  el.className = 'badge ' + (type === 'ok' ? 'badge-ok' : 'badge-warn');
+  const cls = type === 'ok' ? 'badge-ok' : (type === 'info' ? 'badge-info' : 'badge-warn');
+  el.className = 'badge ' + cls;
   el.textContent = text;
+}
+
+function saveLastSentCommand(cmdId) {
+  lastSentCommandId = cmdId || '';
+  try {
+    if (lastSentCommandId) localStorage.setItem(CMD_STORAGE_KEY, lastSentCommandId);
+    else localStorage.removeItem(CMD_STORAGE_KEY);
+  } catch (_) {}
+}
+
+function stopCommandWatchPolling() {
+  if (cmdWatchTimer) {
+    clearInterval(cmdWatchTimer);
+    cmdWatchTimer = null;
+  }
+}
+
+function startCommandWatchPolling() {
+  stopCommandWatchPolling();
+  let ticks = 0;
+  cmdWatchTimer = setInterval(() => {
+    ticks++;
+    if (ticks > 15 || !lastSentCommandId) {
+      stopCommandWatchPolling();
+      return;
+    }
+    if (document.getElementById('connMode').value === 'cloud' && resolveRemoteUrl('get')) {
+      pullFromTablet(true);
+    }
+  }, 4000);
+}
+
+function renderRemoteCommandStatus(data, silentPull) {
+  const st = data?.remoteCommandStatus;
+  const completedId = data?.config?.lastCompletedCommandId || '';
+  if (st && st.commandId) {
+    const isTarget = !lastSentCommandId || st.commandId === lastSentCommandId || st.commandId === data?.remoteCommand?.commandId;
+    if (!isTarget) return;
+    const labelMap = {
+      QUEUED: { icon: '⏳', type: 'info', text: 'Đã gửi lệnh — chờ máy nhận' },
+      WAITING_UNLOCK: { icon: '🔒', type: 'warn', text: 'Chờ mở khóa / rảnh' },
+      RUNNING: { icon: '⚙️', type: 'info', text: 'Đang thực hiện trên Zalo' },
+      DONE: { icon: '✅', type: 'ok', text: 'Hoàn tất' },
+      FAILED: { icon: '❌', type: 'warn', text: 'Thất bại' }
+    };
+    const meta = labelMap[st.state] || { icon: 'ℹ️', type: 'info', text: st.state || 'Trạng thái' };
+    const tsPart = st.timestamp ? ` (${st.timestamp})` : '';
+    setRemoteCmdStatus(`${meta.icon} ${meta.text}${tsPart}`, meta.type);
+    if (lastSentCommandId && st.commandId === lastSentCommandId) {
+      if (st.state === 'DONE') {
+        saveLastSentCommand('');
+        stopCommandWatchPolling();
+        showToast('✅ ' + (st.detail || 'Máy cụ đã hoàn tất lệnh từ xa và cập nhật danh sách!'));
+      } else if (st.state === 'FAILED') {
+        saveLastSentCommand('');
+        stopCommandWatchPolling();
+        showToast('❌ ' + (st.detail || 'Lệnh từ xa không thực hiện được trên máy cụ.'));
+      } else if (!silentPull) {
+        showToast(`${meta.icon} ${st.detail || meta.text}`);
+      } else {
+        const toastEl = document.getElementById('toastBar');
+        if (toastEl && st.detail) toastEl.textContent = `${meta.icon} ${st.detail}`;
+      }
+      return;
+    }
+  }
+  if (lastSentCommandId && completedId === lastSentCommandId) {
+    saveLastSentCommand('');
+    stopCommandWatchPolling();
+    setRemoteCmdStatus('✅ Đã cập nhật từ máy cụ!', 'ok');
+    showToast('Máy cụ đã hoàn tất lệnh quét từ xa và cập nhật danh sách!');
+  } else if (!silentPull && !lastSentCommandId) {
+    showToast('Đã tải cấu hình mới nhất từ Cloud / máy tính bảng!');
+  }
 }
 
 function updateTelemetryUi(data) {
@@ -552,7 +644,7 @@ function updateTelemetryUi(data) {
   }
 }
 
-async function pullFromTablet() {
+async function pullFromTablet(silentPull = false) {
   const url = resolveRemoteUrl('get');
   if (!url) return showToast('Vui lòng nhập đầy đủ địa chỉ Cloud + Mã máy hoặc địa chỉ LAN!');
   try {
@@ -566,7 +658,8 @@ async function pullFromTablet() {
         contacts: Array.isArray(data.config.contacts) ? data.config.contacts : [],
         youtubeTopics: Array.isArray(data.config.youtubeTopics) ? data.config.youtubeTopics : [],
         friendRequests: Array.isArray(data.config.friendRequests) ? data.config.friendRequests : [],
-        declinedFriendRequestNames: Array.isArray(data.config.declinedFriendRequestNames) ? data.config.declinedFriendRequestNames : []
+        declinedFriendRequestNames: Array.isArray(data.config.declinedFriendRequestNames) ? data.config.declinedFriendRequestNames : [],
+        sentPhoneFriendRequests: Array.isArray(data.config.sentPhoneFriendRequests) ? data.config.sentPhoneFriendRequests : []
       };
       if (state.deviceId && !document.getElementById('deviceIdInput').value.trim()) {
         document.getElementById('deviceIdInput').value = state.deviceId;
@@ -575,23 +668,15 @@ async function pullFromTablet() {
       logs = data.recentLogs || [];
       updateTelemetryUi(data);
       renderAll();
-      if (lastSentCommandId && (state.lastCompletedCommandId === lastSentCommandId)) {
-        lastSentCommandId = '';
-        setRemoteCmdStatus('Đã cập nhật từ máy cụ!', 'ok');
-        showToast('Máy cụ đã hoàn tất lệnh quét từ xa và cập nhật danh sách!');
-      } else if (lastSentCommandId) {
-        // Still waiting for tablet to finish executing command
-      } else {
-        showToast('Đã tải cấu hình mới nhất từ Cloud / máy tính bảng!');
-      }
+      renderRemoteCommandStatus(data, silentPull);
     } else {
-      showToast('Chưa có dữ liệu trên Cloud cho Device ID này.');
+      if (!silentPull) showToast('Chưa có dữ liệu trên Cloud cho Device ID này.');
     }
   } catch (e) {
     const badge = document.getElementById('connStatusBadge');
     badge.className = 'badge badge-warn';
     badge.textContent = 'Lỗi kết nối';
-    showToast('Không kết nối được: ' + e.message);
+    if (!silentPull) showToast('Không kết nối được: ' + e.message);
   }
 }
 
@@ -603,7 +688,7 @@ function mergeBeforeCloudPush(localWebState, remoteEnvelope) {
   const remoteCfg = remoteEnvelope?.config;
   if (!remoteCfg) {
     return {
-      mergedConfig: { ...localWebState, configVersion: (localWebState.configVersion || 1) + 1, updatedAtMs: Date.now() },
+      mergedConfig: { ...localWebState, isExitedToStockHome: false, configVersion: (localWebState.configVersion || 1) + 1, updatedAtMs: Date.now() },
       mergedLogs: logs,
       mergedTelemetry: latestTelemetry
     };
@@ -621,10 +706,19 @@ function mergeBeforeCloudPush(localWebState, remoteEnvelope) {
       key && !webReqKeys.has(key) && !webContactKeys.has(key) && !webDeclined.has(key);
   });
 
+  const remoteHasNewerScan = !!(remoteCfg.lastCompletedCommandId && remoteCfg.lastCompletedCommandId !== localWebState.lastCompletedCommandId);
   const preservedRecentContacts = (remoteCfg.contacts || []).filter(c => {
     const key = normName(c.zaloSearchName || c.name);
-    const ts = Number(String(c.id || '').replace('c-fr-', ''));
-    return c.syncSource === 'zalo_friend_request' && Number.isFinite(ts) && ts > (localWebState.updatedAtMs || 0) && key && !webContactKeys.has(key);
+    if (!key || webContactKeys.has(key)) return false;
+    if (c.syncSource === 'zalo_friend_request') {
+      const ts = Number(String(c.id || '').replace('c-fr-', ''));
+      return Number.isFinite(ts) && ts > (localWebState.updatedAtMs || 0);
+    }
+    if (c.syncSource === 'zalo_a11y') {
+      const ts = Number(String(c.id || '').replace('zscan-', '').split('-')[0]);
+      return remoteHasNewerScan || (Number.isFinite(ts) && ts > (localWebState.updatedAtMs || 0));
+    }
+    return false;
   });
 
   const nextVersion = Math.max(localWebState.configVersion || 1, remoteCfg.configVersion || 1) + 1;
@@ -635,12 +729,28 @@ function mergeBeforeCloudPush(localWebState, remoteEnvelope) {
   const mergedRequests = [...(localWebState.friendRequests || []), ...preservedRemoteRequests]
     .filter(fr => !mergedContactKeys.has(normName(fr.name)));
 
+  const phoneReqMap = new Map();
+  (remoteCfg.sentPhoneFriendRequests || []).forEach(r => {
+    const p = String(r?.phone || '').replace(/\D+/g, '');
+    if (p) phoneReqMap.set(p, r);
+  });
+  (localWebState.sentPhoneFriendRequests || []).forEach(r => {
+    const p = String(r?.phone || '').replace(/\D+/g, '');
+    if (p) phoneReqMap.set(p, r);
+  });
+  const mergedPhoneReqs = Array.from(phoneReqMap.values())
+    .sort((a, b) => (b.sentAtMs || 0) - (a.sentAtMs || 0));
+
   const mergedConfig = {
     ...localWebState,
+    isExitedToStockHome: false,
     configVersion: nextVersion,
     updatedAtMs: Date.now(),
+    lastHandledCommandId: remoteCfg.lastHandledCommandId || localWebState.lastHandledCommandId || '',
+    lastCompletedCommandId: remoteCfg.lastCompletedCommandId || localWebState.lastCompletedCommandId || '',
     contacts: mergedContacts,
-    friendRequests: mergedRequests
+    friendRequests: mergedRequests,
+    sentPhoneFriendRequests: mergedPhoneReqs
   };
   return {
     mergedConfig,
@@ -674,7 +784,7 @@ async function pushToTablet() {
       const devId = document.getElementById('deviceIdInput').value.trim() || state.deviceId;
       state.deviceId = devId;
       const putRes = await fetch(url, {
-        method: 'PUT',
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           deviceId: devId,
@@ -852,18 +962,23 @@ async function triggerRemoteFriendScan() {
       type: 'SCAN_FRIEND_REQUESTS',
       requestedAtMs: Date.now()
     };
-    lastSentCommandId = cmd.commandId;
+    const sentAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const initStatus = {
+      commandId: cmd.commandId,
+      state: 'QUEUED',
+      detail: 'Đã gửi lệnh quét lời mời lên Cloud, đang chờ máy cụ nhận...',
+      timestamp: sentAt
+    };
+    saveLastSentCommand(cmd.commandId);
     const res = await fetch(url, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ remoteCommand: cmd })
+      body: JSON.stringify({ remoteCommand: cmd, remoteCommandStatus: initStatus })
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    const sentAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    setRemoteCmdStatus(`Đã gửi lệnh quét lời mời (${sentAt}), đang chờ máy phản hồi...`, 'wait');
-    showToast('Đã gửi lệnh quét lời mời xuống máy cụ (chỉ chạy khi máy mở & rảnh).');
-    setTimeout(() => { pullFromTablet(); }, 15000);
-    setTimeout(() => { pullFromTablet(); }, 30000);
+    setRemoteCmdStatus(`⏳ Đã gửi lệnh (${sentAt}) — chờ máy nhận`, 'info');
+    showToast('Đã gửi lệnh quét lời mời xuống máy cụ (chỉ chạy khi máy mở khóa & rảnh).');
+    startCommandWatchPolling();
   } catch (e) {
     showToast('Không gửi được lệnh quét từ xa: ' + e.message);
   }
@@ -1144,6 +1259,78 @@ function renderFriendRequests() {
   }).join('');
 }
 
+function renderPhoneHelpRequests() {
+  const card = document.getElementById('phoneHelpCard');
+  const listEl = document.getElementById('phoneHelpList');
+  const cntEl = document.getElementById('phoneHelpCountLbl');
+  if (!card || !listEl || !cntEl) return;
+  const items = Array.isArray(state.sentPhoneFriendRequests) ? state.sentPhoneFriendRequests : [];
+  const needHelp = items.filter(r => r && r.phone);
+  cntEl.textContent = needHelp.length;
+  if (needHelp.length === 0) {
+    card.classList.add('hidden');
+    listEl.innerHTML = '';
+    return;
+  }
+  card.classList.remove('hidden');
+  listEl.innerHTML = needHelp.map(r => {
+    const isHelp = String(r.status || 'SENT').toUpperCase() === 'NEEDS_FAMILY_HELP';
+    const timeStr = r.sentAtMs ? new Date(r.sentAtMs).toLocaleString('vi-VN') : '';
+    const phoneDigits = String(r.phone || '').replace(/\D+/g, '');
+    return `
+      <div style="border:1px solid ${isHelp ? '#f59e0b' : '#cbd5e1'};background:#fff;border-radius:10px;padding:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div>
+          <div style="font-weight:800;font-size:14px;">${escHtml(r.displayName || r.phone)} <span style="font-weight:600;color:#475569;">(${escHtml(r.phone)})</span></div>
+          <div style="font-size:12px;color:${isHelp ? '#b45309' : '#0369a1'};font-weight:700;">
+            ${isHelp ? '⚠️ Cần con cháu kết bạn hộ trên Zalo & tạo Contact' : '✓ Đã gửi lời mời kết bạn trên Zalo'}
+            ${timeStr ? ' · ' + escHtml(timeStr) : ''}
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-teal" onclick="createContactFromPhoneHelp('${escHtml(phoneDigits)}')">✓ Tạo Contact Người thân</button>
+          <button class="btn btn-gray" onclick="dismissPhoneHelp('${escHtml(phoneDigits)}')">Xóa</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function createContactFromPhoneHelp(phoneDigits) {
+  const clean = String(phoneDigits || '').replace(/\D+/g, '');
+  const req = (state.sentPhoneFriendRequests || []).find(r => String(r.phone || '').replace(/\D+/g, '') === clean);
+  if (!req) return;
+  const displayName = (req.displayName && req.displayName.trim()) ? req.displayName.trim() : (req.phone || clean);
+  const exists = (state.contacts || []).some(c => normName(c.zaloSearchName || c.name) === normName(displayName));
+  if (!exists) {
+    const pick = PALETTE[(state.contacts || []).length % PALETTE.length];
+    state.contacts.push({
+      id: 'c-phone-' + Date.now(),
+      name: displayName,
+      zaloSearchName: displayName,
+      relation: 'Kết bạn qua SĐT ' + (req.phone || clean),
+      contactGroup: 'family',
+      isUnknown: false,
+      showOnLauncher: true,
+      cardColor: pick.bg,
+      textColor: pick.text,
+      cropZoom: 1,
+      cropX: 50,
+      cropY: 50,
+      cropRotation: 0,
+      syncSource: 'portal_phone_help'
+    });
+  }
+  state.sentPhoneFriendRequests = (state.sentPhoneFriendRequests || []).filter(r => String(r.phone || '').replace(/\D+/g, '') !== clean);
+  renderZalo();
+  showToast(`Đã tạo Contact "${displayName}" (Người thân · Đang hiện). Bấm UPDATE MÁY CÁC CỤ để đẩy xuống máy cụ!`);
+}
+
+function dismissPhoneHelp(phoneDigits) {
+  const clean = String(phoneDigits || '').replace(/\D+/g, '');
+  state.sentPhoneFriendRequests = (state.sentPhoneFriendRequests || []).filter(r => String(r.phone || '').replace(/\D+/g, '') !== clean);
+  renderZalo();
+}
+
 function renderZalo() {
   document.getElementById('chkUnknown').checked = !!state.showUnknownContacts;
   document.getElementById('chkAllowFriend').checked = !!state.allowElderlyAcceptFriendRequest;
@@ -1152,6 +1339,7 @@ function renderZalo() {
   document.getElementById('batchCountLbl').textContent = selectedBatchIds.size;
 
   renderFriendRequests();
+  renderPhoneHelpRequests();
 
   document.getElementById('contactList').innerHTML = (state.contacts || []).map(c => {
     const visible = c.showOnLauncher !== false;
@@ -1307,18 +1495,24 @@ async function triggerRemoteContactScan(scanKind) {
       type: isReset ? 'SCAN_CONTACTS_RESET' : 'SCAN_CONTACTS_MERGE',
       requestedAtMs: Date.now()
     };
-    lastSentCommandId = cmd.commandId;
+    const sentAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const scanLabel = isReset ? 'Quét lại từ đầu' : 'Quét bổ sung';
+    const initStatus = {
+      commandId: cmd.commandId,
+      state: 'QUEUED',
+      detail: `Đã gửi lệnh ${scanLabel} lên Cloud, đang chờ máy cụ nhận...`,
+      timestamp: sentAt
+    };
+    saveLastSentCommand(cmd.commandId);
     const res = await fetch(url, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ remoteCommand: cmd })
+      body: JSON.stringify({ remoteCommand: cmd, remoteCommandStatus: initStatus })
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    const sentAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    setRemoteCmdStatus(`Đã gửi lệnh ${isReset ? 'Quét lại từ đầu' : 'Quét bổ sung'} (${sentAt}), đang chờ máy phản hồi...`, 'wait');
-    showToast(`Đã gửi lệnh ${isReset ? 'Quét lại từ đầu' : 'Quét bổ sung'} xuống máy cụ (chỉ chạy khi máy mở & rảnh).`);
-    setTimeout(() => { pullFromTablet(); }, 18000);
-    setTimeout(() => { pullFromTablet(); }, 35000);
+    setRemoteCmdStatus(`⏳ Đã gửi ${scanLabel} (${sentAt}) — chờ máy nhận`, 'info');
+    showToast(`Đã gửi lệnh ${scanLabel} xuống máy cụ (chỉ chạy khi máy mở khóa & rảnh).`);
+    startCommandWatchPolling();
   } catch (e) {
     showToast('Không gửi được lệnh quét từ xa: ' + e.message);
   }
@@ -1330,7 +1524,7 @@ setInterval(() => {
   const editingContactOpen = !document.getElementById('contactEditor').classList.contains('hidden');
   const editingTopicOpen = !document.getElementById('topicEditor').classList.contains('hidden');
   if (portalVisible && !editingContactOpen && !editingTopicOpen && document.getElementById('connMode').value === 'cloud') {
-    if (resolveRemoteUrl('get')) pullFromTablet();
+    if (resolveRemoteUrl('get')) pullFromTablet(true);
   }
 }, 20000);
 </script>
