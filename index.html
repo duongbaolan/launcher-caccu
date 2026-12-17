@@ -78,7 +78,7 @@
   <div class="shell hidden" id="portalApp">
     <div class="header">
       <div>
-        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.11</span></h1>
+        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v2.0</span></h1>
         <p>Đồng bộ 2 chiều qua Cloud/LAN — chỉnh sửa từ xa mà cụ không cần thao tác.</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
@@ -108,8 +108,8 @@
         <button class="nav-btn" onclick="switchTab('youtube', this)">3. YouTube</button>
         <button class="nav-btn" onclick="switchTab('launcher', this)">4. Điều khiển Launcher</button>
         <button class="nav-btn" onclick="switchTab('logs', this)">5. Nhật ký hoạt động</button>
-        <div id="sidebarNoticeBox" style="margin-top:10px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:10px 12px;min-height:118px;display:flex;flex-direction:column;gap:6px;">
-          <div style="font-size:11px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:.4px;">Thông báo hệ thống (3 mới nhất)</div>
+        <div id="sidebarNoticeBox" style="margin-top:10px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:10px 12px;min-height:142px;display:flex;flex-direction:column;gap:6px;">
+          <div style="font-size:11px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:.4px;">Thông báo hệ thống (4 mới nhất)</div>
           <div id="remoteCmdBadge" class="badge hidden" style="white-space:normal;line-height:1.35;"></div>
           <div id="noticeHistoryList" style="display:flex;flex-direction:column;gap:5px;">
             <div style="font-size:12px;font-weight:700;color:#0f172a;line-height:1.35;">
@@ -140,6 +140,51 @@
             <div style="margin-top:10px;display:flex;align-items:center;gap:12px;">
               <button class="btn btn-blue" onclick="saveNewPin()">Lưu mã PIN mới</button>
               <span id="pinChangeMsg" style="font-size:12px;font-weight:700;"></span>
+            </div>
+          </div>
+
+          <div class="card" style="border:1px solid #bae6fd;background:#f8fafc;">
+            <h3>Cấu hình đồng bộ Cloud (v2.0)</h3>
+            <p style="font-size:12px;color:#475569;margin-top:0;">Điều chỉnh tần suất làm mới, độ trễ đẩy dữ liệu và chính sách bảo toàn thay đổi trên máy tính bảng.</p>
+            <div class="grid-2">
+              <div>
+                <label style="font-size:12px;font-weight:700;color:#334155;">Tần suất làm mới khi sáng màn hình:</label>
+                <select id="cloudActiveSec" class="field" style="margin-top:4px;" onchange="handleCloudSyncTuningChange()">
+                  <option value="6">6 giây (mặc định)</option>
+                  <option value="15">15 giây</option>
+                  <option value="30">30 giây</option>
+                  <option value="60">60 giây</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:700;color:#334155;">Khi tắt màn hình / Chạy nền (WorkManager):</label>
+                <select id="cloudIdleBg" class="field" style="margin-top:4px;" onchange="handleCloudSyncTuningChange()">
+                  <option value="25|15">Chờ 25s · Nền 15 phút (mặc định)</option>
+                  <option value="60|30">Chờ 60s · Nền 30 phút</option>
+                  <option value="120|60">Chờ 120s · Nền 60 phút</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:700;color:#334155;">Độ trễ gom thay đổi khi đẩy Cloud:</label>
+                <select id="cloudDebounceMs" class="field" style="margin-top:4px;" onchange="handleCloudSyncTuningChange()">
+                  <option value="1000">1 giây</option>
+                  <option value="2000">2 giây (mặc định)</option>
+                  <option value="4000">4 giây</option>
+                  <option value="8000">8 giây</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:700;color:#334155;">Chính sách bảo toàn xung đột dữ liệu:</label>
+                <select id="cloudConflictPolicy" class="field" style="margin-top:4px;" onchange="handleCloudSyncTuningChange()">
+                  <option value="MERGE_SAFE">An toàn 2 chiều (MERGE_SAFE · khuyên dùng)</option>
+                  <option value="PORTAL_WINS">Ưu tiên Portal (PORTAL_WINS)</option>
+                  <option value="TABLET_WINS">Ưu tiên máy Cụ (TABLET_WINS)</option>
+                </select>
+              </div>
+            </div>
+            <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button class="btn btn-green" onclick="pushToTablet()">Lưu & Đẩy cấu hình Cloud xuống máy Cụ</button>
+              <span style="font-size:11px;color:#64748b;">Có hiệu lực trên máy sau lần đồng bộ tiếp theo.</span>
             </div>
           </div>
         </section>
@@ -315,6 +360,26 @@
               <button class="btn btn-gray" onclick="switchLauncher(false)">Tạm thoát về Android gốc</button>
             </div>
           </div>
+
+          <div class="card" style="border:1px solid #bae6fd;background:#f8fafc;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <div>
+                <h3 style="margin:0;">Xem trạng thái màn hình hiện tại (Dựng từ JSON)</h3>
+                <span style="font-size:11px;color:#475569;font-weight:600;">Phản ánh màn hình &amp; thẻ thực tế của Cụ trên Redmi Pad từ dữ liệu Telemetry JSON</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn btn-blue" onclick="triggerRemoteScreenSnapshot()">📸 Lấy trạng thái JSON mới nhất</button>
+                <button class="btn btn-gray" onclick="toggleSnapshotRawJson()">{ } Xem Raw JSON</button>
+              </div>
+            </div>
+            <div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:10px;padding:8px 10px;font-size:12px;color:#78350f;margin-bottom:10px;">
+              <strong>Giới hạn kỹ thuật Android/HyperOS:</strong> Hệ điều hành chặn chụp ảnh màn hình nền im lặng (<code>MediaProjection</code> đòi xác nhận hộp thoại mỗi phiên, còn <code>AccessibilityService.takeScreenshot()</code> có thể làm nháy UI hoặc bị chặn trên màn hình bảo mật). Giải pháp <strong>dựng giao diện từ JSON</strong> hoạt động im lặng, siêu nhẹ và tức thì qua Firebase RTDB.
+            </div>
+            <div id="screenSnapshotPreview" style="background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:12px;font-size:13px;color:#475569;">
+              Chưa có dữ liệu ảnh trạng thái JSON từ máy cụ (hãy tải lại từ Cloud hoặc bấm lấy trạng thái mới).
+            </div>
+            <pre id="screenSnapshotJsonPre" class="hidden" style="margin-top:8px;background:#0f172a;color:#e2e8f0;padding:10px;border-radius:10px;font-size:11px;overflow:auto;max-height:260px;"></pre>
+          </div>
         </section>
 
         <!-- TAB LOGS -->
@@ -401,7 +466,13 @@ let state = {
   friendRequests: [],
   declinedFriendRequestNames: [],
   sentPhoneFriendRequests: [],
-  dismissedPhoneHelpRequests: {}
+  dismissedPhoneHelpRequests: {},
+  lastZaloScanAtMs: 0,
+  cloudSyncActiveIntervalSec: 6,
+  cloudSyncIdleIntervalSec: 25,
+  cloudSyncBackgroundMin: 15,
+  cloudPushDebounceMs: 2000,
+  cloudConflictPolicy: 'MERGE_SAFE'
 };
 let logs = [];
 let latestTelemetry = null;
@@ -679,6 +750,91 @@ function updateTelemetryUi(data) {
     const chg = t.isCharging ? ' (Đang sạc)' : '';
     txt.textContent = `Pin ${t.batteryLevel ?? '—'}%${chg} · Wi-Fi: ${t.wifiSsid || '—'} · Cập nhật: ${t.lastSeenAt || '—'}`;
   }
+  renderScreenSnapshotPreview(latestTelemetry?.screenSnapshot || null);
+}
+
+function toggleSnapshotRawJson() {
+  const pre = document.getElementById('screenSnapshotJsonPre');
+  if (!pre) return;
+  pre.classList.toggle('hidden');
+}
+
+function renderScreenSnapshotPreview(snap) {
+  const box = document.getElementById('screenSnapshotPreview');
+  const pre = document.getElementById('screenSnapshotJsonPre');
+  if (!box) return;
+  if (!snap || typeof snap !== 'object') {
+    box.innerHTML = 'Chưa có dữ liệu ảnh trạng thái JSON từ máy cụ (chỉ có từ bản v2.0 trở lên).';
+    if (pre) pre.textContent = '';
+    return;
+  }
+  if (pre) pre.textContent = JSON.stringify(snap, null, 2);
+  const battBadge = snap.lowBatteryWarningThreshold
+    ? `<span class="badge badge-warn">⚠️ Cảnh báo pin yếu: ${snap.batteryLevel}% (dưới ${snap.lowBatteryWarningThreshold}%)</span>`
+    : `<span class="badge badge-ok">🔋 Pin ${snap.batteryLevel ?? '—'}%${snap.isCharging ? ' (Đang sạc)' : ''}</span>`;
+  const callBadge = snap.inVideoCall
+    ? '<span class="badge badge-warn">📞 Đang trong phiên gọi Video</span>'
+    : '<span class="badge badge-info">✓ Đang rảnh</span>';
+
+  let visualInner = '';
+  const sid = String(snap.screenId || 'HOME').toUpperCase();
+  if (sid === 'HOME') {
+    visualInner = `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:360px;margin-top:8px;">
+        <div style="background:#0052CC;color:#fff;font-weight:800;border-radius:10px;padding:14px;text-align:center;">ZALO</div>
+        <div style="background:#C81E1E;color:#fff;font-weight:800;border-radius:10px;padding:14px;text-align:center;">YOUTUBE</div>
+        <div style="background:#0D6E3D;color:#fff;font-weight:800;border-radius:10px;padding:14px;text-align:center;">CAMERA</div>
+        <div style="background:#f8fafc;border:1px solid #94a3b8;color:#0f172a;border-radius:10px;padding:8px;font-size:11px;line-height:1.35;">
+          <div style="font-weight:800;">Thời tiết ${escHtml(snap.weatherLocation || '')}</div>
+          <div>${escHtml(snap.weatherSlot1 || '—')}</div>
+          <div>${escHtml(snap.weatherSlot2 || '—')}</div>
+        </div>
+      </div>`;
+  } else if (sid === 'ZALO' || sid === 'ZALO_ADD_FRIEND') {
+    const names = Array.isArray(snap.visibleFamilyNames) ? snap.visibleFamilyNames : [];
+    const cols = Number(snap.zaloColumns || 2);
+    const tiles = names.slice(0, 6).map(n =>
+      `<div style="background:#0F4C81;color:#fff;font-weight:700;font-size:11px;border-radius:8px;padding:8px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(n)}</div>`
+    ).join('') || '<div style="font-size:11px;color:#64748b;">(Chưa có thẻ người thân đang hiện)</div>';
+    visualInner = `
+      <div style="margin-top:8px;max-width:360px;">
+        <div style="font-size:11px;font-weight:700;color:#334155;margin-bottom:4px;">Danh bạ Zalo (${cols} cột${snap.pendingIncomingRequestsCount ? ` · ${snap.pendingIncomingRequestsCount} lời mời chờ` : ''}):</div>
+        <div style="display:grid;grid-template-columns:repeat(${cols === 3 ? 3 : 2},1fr);gap:6px;">${tiles}</div>
+      </div>`;
+  } else {
+    visualInner = `<div style="margin-top:8px;max-width:360px;background:#0f172a;color:#fff;border-radius:10px;padding:12px;font-weight:700;text-align:center;">Đang mở: ${escHtml(snap.screenTitle || sid)}</div>`;
+  }
+
+  box.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px;">
+      <span class="badge badge-info">📱 ${escHtml(snap.screenTitle || snap.screenId)} (${escHtml(snap.orientation || 'PORTRAIT')})</span>
+      ${battBadge}
+      ${callBadge}
+      <span style="font-size:11px;color:#64748b;font-weight:700;">Cập nhật: ${escHtml(snap.capturedAt || '—')} · Cỡ mức ${snap.sizeLevel || 3}</span>
+    </div>
+    ${snap.notFriendCount ? `<div style="font-size:12px;color:#c2410c;font-weight:700;margin-bottom:4px;">⚠️ Đang có ${snap.notFriendCount} liên hệ thuộc nhóm Chưa kết bạn chờ xử lý.</div>` : ''}
+    ${visualInner}
+  `;
+}
+
+async function triggerRemoteScreenSnapshot() {
+  const mode = document.getElementById('connMode').value;
+  if (mode !== 'cloud') return showToast('Yêu cầu chụp trạng thái JSON hoạt động qua Cloud (Firebase RTDB).');
+  const url = resolveRemoteUrl('post');
+  if (!url) return showToast('Vui lòng nhập đầy đủ địa chỉ Cloud + Mã máy (CU-...) trước!');
+  try {
+    const cmd = { commandId: 'cmd-snap-' + Date.now(), type: 'CAPTURE_SCREEN_STATE', requestedAtMs: Date.now() };
+    const sentAt = formatNowTime();
+    const initStatus = { commandId: cmd.commandId, state: 'QUEUED', detail: 'Đang yêu cầu máy cụ gửi trạng thái màn hình JSON...', timestamp: sentAt };
+    saveLastSentCommand(cmd.commandId);
+    const res = await fetch(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ remoteCommand: cmd, remoteCommandStatus: initStatus }) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    setRemoteCmdStatus(`⏳ Đã gửi yêu cầu JSON (${sentAt})`, 'info');
+    showToast('Đã gửi yêu cầu cập nhật trạng thái màn hình JSON...');
+    startCommandWatchPolling();
+  } catch (e) {
+    showToast('Lỗi gửi yêu cầu JSON: ' + e.message, 'warn');
+  }
 }
 
 function loadLocalDismissedPhoneHelp() {
@@ -782,38 +938,39 @@ function extractContactOriginTs(c) {
 
 function loadPortalGuard(devId = getCurrentPortalDeviceId()) {
   const cleanDev = String(devId || '').toUpperCase();
-  const empty = { deviceId: cleanDev, dirty: false, dirtyAtMs: 0, lastPushAtMs: 0, upserted: {}, deleted: {} };
-  try {
-    const raw = localStorage.getItem(PORTAL_GUARD_STORAGE_KEY);
-    if (!raw) return empty;
-    const obj = JSON.parse(raw);
-    if (!obj || typeof obj !== 'object') return empty;
-    if (cleanDev && obj.deviceId && String(obj.deviceId).toUpperCase() !== cleanDev) {
-      return empty;
-    }
-    const now = Date.now();
-    const upserted = {};
-    Object.entries(obj.upserted || {}).forEach(([k, v]) => {
-      if (v && v.contact && Number.isFinite(v.updatedAtMs) && (now - v.updatedAtMs) < PORTAL_CONTACT_GUARD_TTL_MS) {
-        upserted[k] = v;
+    const empty = { deviceId: cleanDev, dirty: false, dirtyAtMs: 0, lastPushAtMs: 0, lastPushVersion: 0, upserted: {}, deleted: {} };
+    try {
+      const raw = localStorage.getItem(PORTAL_GUARD_STORAGE_KEY);
+      if (!raw) return empty;
+      const obj = JSON.parse(raw);
+      if (!obj || typeof obj !== 'object') return empty;
+      if (cleanDev && obj.deviceId && String(obj.deviceId).toUpperCase() !== cleanDev) {
+        return empty;
       }
-    });
-    const deleted = {};
-    Object.entries(obj.deleted || {}).forEach(([k, ts]) => {
-      if (Number.isFinite(ts) && (now - ts) < PORTAL_CONTACT_GUARD_TTL_MS) {
-        deleted[k] = ts;
-      }
-    });
-    const res = {
-      deviceId: cleanDev || String(obj.deviceId || '').toUpperCase(),
-      dirty: !!obj.dirty,
-      dirtyAtMs: Number(obj.dirtyAtMs || 0),
-      lastPushAtMs: Number(obj.lastPushAtMs || 0),
-      upserted,
-      deleted
-    };
-    portalDirty = res.dirty;
-    return res;
+      const now = Date.now();
+      const upserted = {};
+      Object.entries(obj.upserted || {}).forEach(([k, v]) => {
+        if (v && v.contact && Number.isFinite(v.updatedAtMs) && (now - v.updatedAtMs) < PORTAL_CONTACT_GUARD_TTL_MS) {
+          upserted[k] = v;
+        }
+      });
+      const deleted = {};
+      Object.entries(obj.deleted || {}).forEach(([k, ts]) => {
+        if (Number.isFinite(ts) && (now - ts) < PORTAL_CONTACT_GUARD_TTL_MS) {
+          deleted[k] = ts;
+        }
+      });
+      const res = {
+        deviceId: cleanDev || String(obj.deviceId || '').toUpperCase(),
+        dirty: !!obj.dirty,
+        dirtyAtMs: Number(obj.dirtyAtMs || 0),
+        lastPushAtMs: Number(obj.lastPushAtMs || 0),
+        lastPushVersion: Number(obj.lastPushVersion || 0),
+        upserted,
+        deleted
+      };
+      portalDirty = res.dirty;
+      return res;
   } catch (_) {
     return empty;
   }
@@ -888,21 +1045,37 @@ function isContactTombstonedByGuard(c, guard) {
   return true;
 }
 
-function reconcileContactsWithGuard(remoteContacts, guard) {
+function reconcileContactsWithGuard(remoteContacts, guard, remoteIsNewerVersion = false) {
   const list = (Array.isArray(remoteContacts) ? remoteContacts : []).filter(c => !isContactTombstonedByGuard(c, guard));
-  const upserts = Object.values(guard?.upserted || {}).sort((a, b) => (a.updatedAtMs || 0) - (b.updatedAtMs || 0));
+  const upserts = Object.entries(guard?.upserted || {}).sort((a, b) => (a[1]?.updatedAtMs || 0) - (b[1]?.updatedAtMs || 0));
   const result = [...list];
-  upserts.forEach(entry => {
+  let guardMutated = false;
+  upserts.forEach(([uk, entry]) => {
     const uc = entry?.contact;
     if (!uc || isContactTombstonedByGuard(uc, guard)) return;
     const uKeys = contactGuardKeys(uc);
     const idx = result.findIndex(rc => contactGuardKeys(rc).some(rk => uKeys.includes(rk)));
     if (idx === -1) {
       result.push(uc);
-    } else if (guard.dirty || ((entry.updatedAtMs || 0) > (guard.lastPushAtMs || 0) - 5000)) {
+    } else if (guard.dirty) {
       result[idx] = { ...result[idx], ...uc };
+    } else if (!remoteIsNewerVersion) {
+      // Cloud holds an older version/push than our last Portal push: preserve Portal edits except newer tablet missing-friend alerts
+      const rc = result[idx];
+      result[idx] = {
+        ...rc,
+        ...uc,
+        notInZaloFriends: !!rc.notInZaloFriends && !uc.missingAcknowledged ? true : uc.notInZaloFriends,
+        missingAcknowledged: !!rc.notInZaloFriends && !uc.missingAcknowledged ? false : uc.missingAcknowledged
+      };
+    } else {
+      // Cloud version is strictly newer than Portal's last push and !guard.dirty:
+      // keep Cloud's scan findings (e.g. notInZaloFriends) intact and prune fulfilled upsert guard.
+      delete guard.upserted[uk];
+      guardMutated = true;
     }
   });
+  if (guardMutated) savePortalGuard(guard);
   return result;
 }
 
@@ -941,10 +1114,14 @@ async function pullFromTablet(silentPull = false) {
         data.config.dismissedPhoneHelpRequests
       );
       saveLocalDismissedPhoneHelp(mergedDismissed);
+      const remoteIsNewerVersion = Number(data.config.configVersion || 0) > Number(latestGuard.lastPushVersion || 0) ||
+        Number(data.config.lastZaloScanAtMs || 0) > Number(latestGuard.lastPushAtMs || 0);
       const reconciledContacts = reconcileContactsWithGuard(
         Array.isArray(data.config.contacts) ? data.config.contacts : [],
-        latestGuard
+        latestGuard,
+        remoteIsNewerVersion
       );
+      const prevUnackedMissing = (state.contacts || []).filter(c => !!c.notInZaloFriends && !c.missingAcknowledged).length;
       state = {
         ...state,
         ...data.config,
@@ -955,6 +1132,10 @@ async function pullFromTablet(silentPull = false) {
         dismissedPhoneHelpRequests: mergedDismissed,
         sentPhoneFriendRequests: filterActivePhoneHelpRequests(data.config.sentPhoneFriendRequests, mergedDismissed)
       };
+      const newUnackedMissing = (state.contacts || []).filter(c => !!c.notInZaloFriends && !c.missingAcknowledged).length;
+      if (newUnackedMissing > 0 && newUnackedMissing !== prevUnackedMissing) {
+        pushNoticeHistory(`⚠️ Phát hiện ${newUnackedMissing} liên hệ không còn trên Zalo gốc — xem mục xử lý trong Tab Zalo.`, 'warn');
+      }
       if (state.deviceId && !document.getElementById('deviceIdInput').value.trim()) {
         document.getElementById('deviceIdInput').value = state.deviceId;
       }
@@ -1001,7 +1182,8 @@ function mergeBeforeCloudPush(localWebState, remoteEnvelope) {
   });
 
   const guard = loadPortalGuard(localWebState.deviceId || getCurrentPortalDeviceId());
-  const remoteHasNewerScan = !!(remoteCfg.lastCompletedCommandId && remoteCfg.lastCompletedCommandId !== localWebState.lastCompletedCommandId);
+  const remoteHasNewerScan = !!(remoteCfg.lastCompletedCommandId && remoteCfg.lastCompletedCommandId !== localWebState.lastCompletedCommandId) ||
+    Number(remoteCfg.lastZaloScanAtMs || 0) > Number(localWebState.lastZaloScanAtMs || 0);
   const preservedRecentContacts = (remoteCfg.contacts || []).filter(c => {
     if (isContactTombstonedByGuard(c, guard)) return false;
     const key = normName(c.zaloSearchName || c.name);
@@ -1038,7 +1220,7 @@ function mergeBeforeCloudPush(localWebState, remoteEnvelope) {
       missingAcknowledged: rc.notInZaloFriends ? (!!c.missingAcknowledged || !!rc.missingAcknowledged) : false
     };
   });
-  const mergedContacts = reconcileContactsWithGuard([...baseWebContacts, ...preservedRecentContacts], guard);
+  const mergedContacts = reconcileContactsWithGuard([...baseWebContacts, ...preservedRecentContacts], guard, false);
   const mergedContactKeys = new Set(
     mergedContacts.flatMap(c => [normName(c.name), normName(c.zaloSearchName)]).filter(Boolean)
   );
@@ -1083,6 +1265,7 @@ function mergeBeforeCloudPush(localWebState, remoteEnvelope) {
     updatedAtMs: Date.now(),
     lastHandledCommandId: remoteCfg.lastHandledCommandId || localWebState.lastHandledCommandId || '',
     lastCompletedCommandId: remoteCfg.lastCompletedCommandId || localWebState.lastCompletedCommandId || '',
+    lastZaloScanAtMs: Math.max(Number(remoteCfg.lastZaloScanAtMs || 0), Number(localWebState.lastZaloScanAtMs || 0)),
     contacts: mergedContacts,
     friendRequests: mergedRequests,
     sentPhoneFriendRequests: mergedPhoneReqs,
@@ -1147,6 +1330,7 @@ async function pushToTablet(silentPush = false, actionLabel = '') {
     }
     const afterGuard = loadPortalGuard();
     afterGuard.lastPushAtMs = Date.now();
+    afterGuard.lastPushVersion = Number(state.configVersion || 0);
     if ((afterGuard.dirtyAtMs || 0) <= pushStartDirtyAt) {
       afterGuard.dirty = false;
     }
@@ -1599,6 +1783,20 @@ function renderPalette(containerId, currentHex, onPick) {
   });
 }
 
+function handleCloudSyncTuningChange() {
+  const act = Number(document.getElementById('cloudActiveSec')?.value || 6);
+  const idleBg = String(document.getElementById('cloudIdleBg')?.value || '25|15').split('|');
+  const deb = Number(document.getElementById('cloudDebounceMs')?.value || 2000);
+  const pol = String(document.getElementById('cloudConflictPolicy')?.value || 'MERGE_SAFE');
+  state.cloudSyncActiveIntervalSec = act;
+  state.cloudSyncIdleIntervalSec = Number(idleBg[0] || 25);
+  state.cloudSyncBackgroundMin = Number(idleBg[1] || 15);
+  state.cloudPushDebounceMs = deb;
+  state.cloudConflictPolicy = pol;
+  markPortalDirtyOnly();
+  showToast(`Đã chọn chính sách Cloud (${act}s sáng · ${deb / 1000}s trễ · ${pol}). Bấm UPDATE MÁY CÁC CỤ để lưu.`);
+}
+
 function renderAll() {
   document.getElementById('displayNameInput').value = state.deviceDisplayName ?? 'Giao diện Các cụ';
   const sg = document.getElementById('sizeGrid');
@@ -1606,6 +1804,17 @@ function renderAll() {
     <button class="btn" style="justify-content:center;${state.sizeLevel===l?'background:#0369a1;color:#fff;':'background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;'}"
       onclick="state.sizeLevel=${l};renderAll();">Mức ${l}</button>
   `).join('');
+  const actEl = document.getElementById('cloudActiveSec');
+  if (actEl) actEl.value = String(state.cloudSyncActiveIntervalSec || 6);
+  const idleBgEl = document.getElementById('cloudIdleBg');
+  if (idleBgEl) {
+    const idleBgVal = `${state.cloudSyncIdleIntervalSec || 25}|${state.cloudSyncBackgroundMin || 15}`;
+    if ([...idleBgEl.options].some(o => o.value === idleBgVal)) idleBgEl.value = idleBgVal;
+  }
+  const debEl = document.getElementById('cloudDebounceMs');
+  if (debEl) debEl.value = String(state.cloudPushDebounceMs || 2000);
+  const polEl = document.getElementById('cloudConflictPolicy');
+  if (polEl) polEl.value = String(state.cloudConflictPolicy || 'MERGE_SAFE');
   renderZalo();
   renderYouTube();
   renderLogs();
@@ -1620,9 +1829,10 @@ function updateZaloAttentionBadge() {
   const needHelp = filterActivePhoneHelpRequests(state.sentPhoneFriendRequests, dismissedMap);
   const attentionReqs = needHelp.filter(r => {
     const st = String(r.status || 'SENT').toUpperCase();
-    return st === 'ACCEPTED' || st === 'NEEDS_FAMILY_HELP';
+    return st === 'ACCEPTED' || st === 'NEEDS_FAMILY_HELP' || st === 'UNFRIENDED_AFTER_ACCEPT';
   });
-  const total = activeReqs.length + attentionReqs.length;
+  const missingCount = (state.contacts || []).filter(c => !!c.notInZaloFriends && !c.missingAcknowledged).length;
+  const total = activeReqs.length + attentionReqs.length + missingCount;
   const navBadge = document.getElementById('zaloReqCountBadge');
   if (navBadge) {
     navBadge.innerHTML = total > 0 ? `<span class="badge badge-warn">${total}</span>` : '';
@@ -1718,18 +1928,21 @@ function renderPhoneHelpRequests() {
   listEl.innerHTML = needHelp.map(r => {
     const st = String(r.status || 'SENT').toUpperCase();
     const isAccepted = st === 'ACCEPTED';
+    const isUnfriendedAfter = st === 'UNFRIENDED_AFTER_ACCEPT';
     const isHelp = st === 'NEEDS_FAMILY_HELP';
     const eventTs = latestPhoneReqTs(r);
     const timeStr = eventTs ? new Date(eventTs).toLocaleString('vi-VN') : '';
     const reqKey = normalizePhoneHelpKey(r.phone, r.displayName);
     const phoneDigits = String(r.phone || '').replace(/\D+/g, '');
     const showPhoneParen = phoneDigits.length >= 6 && !String(r.phone || '').startsWith('name:');
-    const borderCol = isAccepted ? '#10b981' : (isHelp ? '#f59e0b' : '#cbd5e1');
-    const bgCol = isAccepted ? '#ecfdf5' : '#fff';
-    const statusCol = isAccepted ? '#047857' : (isHelp ? '#b45309' : '#0369a1');
+    const borderCol = isAccepted ? '#10b981' : (isUnfriendedAfter ? '#dc2626' : (isHelp ? '#f59e0b' : '#cbd5e1'));
+    const bgCol = isAccepted ? '#ecfdf5' : (isUnfriendedAfter ? '#fef2f2' : '#fff');
+    const statusCol = isAccepted ? '#047857' : (isUnfriendedAfter ? '#b91c1c' : (isHelp ? '#b45309' : '#0369a1'));
     const statusText = isAccepted
       ? '✅ ĐÃ ĐỒNG Ý KẾT BẠN — Bấm "+ Tạo Contact" để chọn nhóm & thêm cho cụ'
-      : (isHelp ? '⚠️ Cần con cháu kết bạn hộ trên Zalo & tạo Contact' : '✓ Đã gửi lời mời kết bạn trên Zalo (đang chờ đồng ý)');
+      : (isUnfriendedAfter
+        ? '⚠️ ĐÃ ĐỒNG Ý TRƯỚC ĐÓ NHƯNG HIỆN ĐÃ HỦY KẾT BẠN trên Zalo'
+        : (isHelp ? '⚠️ Cần con cháu kết bạn hộ trên Zalo & tạo Contact' : '✓ Đã gửi lời mời kết bạn trên Zalo (đang chờ đồng ý)'));
     return `
       <div style="border:${isAccepted ? '2px' : '1px'} solid ${borderCol};background:${bgCol};border-radius:10px;padding:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
         <div>
@@ -1860,6 +2073,8 @@ function renderMissingZaloContacts() {
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="btn btn-red" onclick="handleMissingContactAction('${escHtml(c.id)}','delete')">Xóa khỏi danh sách</button>
+            <button class="btn btn-gray" onclick="handleMissingContactAction('${escHtml(c.id)}','hide')">Ẩn khỏi màn hình</button>
+            <button class="btn btn-green" onclick="handleMissingContactAction('${escHtml(c.id)}','family')">→ Người thân</button>
             <button class="btn btn-amber" onclick="handleMissingContactAction('${escHtml(c.id)}','unknown')">→ Người lạ</button>
             <button class="btn btn-blue" onclick="handleMissingContactAction('${escHtml(c.id)}','other')">→ Chưa phân loại</button>
             <button class="btn btn-teal" onclick="handleMissingContactAction('${escHtml(c.id)}','keep')">✓ Giữ ở Chưa kết bạn</button>
@@ -1886,6 +2101,8 @@ function handleMissingContactAction(id, action) {
     if (c.id !== id) return c;
     if (action === 'hide') {
       updated = { ...c, showOnLauncher: false, notInZaloFriends: true, missingAcknowledged: true };
+    } else if (action === 'family') {
+      updated = { ...c, contactGroup: 'family', isUnknown: false, notInZaloFriends: false, missingAcknowledged: true };
     } else if (action === 'unknown') {
       updated = { ...c, contactGroup: 'unknown', isUnknown: true, notInZaloFriends: true, missingAcknowledged: true };
     } else if (action === 'other') {
@@ -2065,7 +2282,7 @@ function pushNoticeHistory(msg, tone = 'info', customTime = '') {
     noticeHistory[0].tone = tone;
   } else {
     noticeHistory.unshift({ time: nowStr, text, tone });
-    if (noticeHistory.length > 3) noticeHistory.length = 3;
+    if (noticeHistory.length > 4) noticeHistory.length = 4;
   }
   renderNoticeHistory();
   const bar = document.getElementById('toastBar');
