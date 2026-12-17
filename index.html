@@ -78,7 +78,7 @@
   <div class="shell hidden" id="portalApp">
     <div class="header">
       <div>
-        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.10</span></h1>
+        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v1.9.11</span></h1>
         <p>Đồng bộ 2 chiều qua Cloud/LAN — chỉnh sửa từ xa mà cụ không cần thao tác.</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
@@ -108,10 +108,15 @@
         <button class="nav-btn" onclick="switchTab('youtube', this)">3. YouTube</button>
         <button class="nav-btn" onclick="switchTab('launcher', this)">4. Điều khiển Launcher</button>
         <button class="nav-btn" onclick="switchTab('logs', this)">5. Nhật ký hoạt động</button>
-        <div id="sidebarNoticeBox" style="margin-top:10px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:10px 12px;min-height:92px;display:flex;flex-direction:column;gap:6px;">
-          <div style="font-size:11px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:.4px;">Thông báo hệ thống</div>
+        <div id="sidebarNoticeBox" style="margin-top:10px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:10px 12px;min-height:118px;display:flex;flex-direction:column;gap:6px;">
+          <div style="font-size:11px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:.4px;">Thông báo hệ thống (3 mới nhất)</div>
           <div id="remoteCmdBadge" class="badge hidden" style="white-space:normal;line-height:1.35;"></div>
-          <div id="toastBar" style="font-size:12px;font-weight:700;color:#0f172a;line-height:1.4;">Sẵn sàng kết nối.</div>
+          <div id="noticeHistoryList" style="display:flex;flex-direction:column;gap:5px;">
+            <div style="font-size:12px;font-weight:700;color:#0f172a;line-height:1.35;">
+              <span style="color:#64748b;font-weight:600;font-variant-numeric:tabular-nums;margin-right:4px;">--:--:--</span>Sẵn sàng kết nối.
+            </div>
+          </div>
+          <div id="toastBar" class="hidden">Sẵn sàng kết nối.</div>
         </div>
       </aside>
 
@@ -362,6 +367,8 @@
 const STORAGE_KEY = 'caccu_remote_portal_conn_v1';
 const CMD_STORAGE_KEY = 'caccu_remote_portal_cmd_v1';
 const DISMISSED_PHONE_STORAGE_KEY = 'caccu_dismissed_phone_help_v1';
+const PORTAL_GUARD_STORAGE_KEY = 'caccu_portal_guard_v1';
+const PORTAL_CONTACT_GUARD_TTL_MS = 10 * 60 * 1000;
 const PALETTE = [
   { bg: '#0F4C81', text: '#FFFFFF' }, { bg: '#0F766E', text: '#FFFFFF' },
   { bg: '#6D28D9', text: '#FFFFFF' }, { bg: '#92400E', text: '#FFFFFF' },
@@ -408,6 +415,16 @@ let editingTopicId = null;
 let editingTopicDraft = null;
 let topicTitleTouched = false;
 let contactNameTouched = false;
+let isPushingPortalNow = false;
+let portalDirty = false;
+let portalRepushRequested = false;
+let silentPushTimer = null;
+let lastCmdNoticeKey = '';
+let noticeHistory = [{ time: formatNowTime(), text: 'Sẵn sàng kết nối.', tone: 'neutral' }];
+
+function formatNowTime() {
+  return new Date().toLocaleTimeString('vi-VN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
 
 function escHtml(str) {
   return String(str ?? '')
@@ -625,8 +642,12 @@ function renderRemoteCommandStatus(data, silentPull) {
       } else if (!silentPull) {
         showToast(`${meta.icon} ${st.detail || meta.text}`);
       } else {
-        const toastEl = document.getElementById('toastBar');
-        if (toastEl && st.detail) toastEl.textContent = `${meta.icon} ${st.detail}`;
+        const detailText = `${meta.icon} ${st.detail || meta.text}`;
+        const cmdKey = `${st.commandId || ''}|${st.state || ''}|${st.detail || ''}`;
+        if (cmdKey !== lastCmdNoticeKey && st.detail) {
+          lastCmdNoticeKey = cmdKey;
+          pushNoticeHistory(detailText, st.state === 'FAILED' ? 'warn' : 'info', st.timestamp || formatNowTime());
+        }
       }
       return;
     }
@@ -716,24 +737,218 @@ function filterActivePhoneHelpRequests(items, dismissedMap) {
   });
 }
 
+function getCurrentPortalDeviceId() {
+  const inp = document.getElementById('deviceIdInput');
+  return String((inp && inp.value ? inp.value.trim() : '') || state.deviceId || '').toUpperCase();
+}
+
+function isPortalEditingModalOpen() {
+  const ce = document.getElementById('contactEditor');
+  const te = document.getElementById('topicEditor');
+  return (ce && !ce.classList.contains('hidden')) || (te && !te.classList.contains('hidden'));
+}
+
+function contactGuardKeys(c) {
+  const keys = [];
+  if (!c) return keys;
+  const n1 = normName(c.name);
+  const n2 = normName(c.zaloSearchName);
+  if (n1) keys.push(n1);
+  if (n2 && n2 !== n1) keys.push(n2);
+  if (c.id) keys.push('id:' + String(c.id).trim());
+  return keys;
+}
+
+function extractContactOriginTs(c) {
+  const id = String(c?.id || '');
+  if (id.startsWith('c-fr-')) {
+    const n = Number(id.slice(5));
+    return Number.isFinite(n) ? n : 0;
+  }
+  if (id.startsWith('zscan-')) {
+    const n = Number(id.slice(6).split('-')[0]);
+    return Number.isFinite(n) ? n : 0;
+  }
+  if (id.startsWith('c-phone-')) {
+    const n = Number(id.slice(8));
+    return Number.isFinite(n) ? n : 0;
+  }
+  if (id.startsWith('c-')) {
+    const n = Number(id.slice(2));
+    return Number.isFinite(n) ? n : 0;
+  }
+  return 0;
+}
+
+function loadPortalGuard(devId = getCurrentPortalDeviceId()) {
+  const cleanDev = String(devId || '').toUpperCase();
+  const empty = { deviceId: cleanDev, dirty: false, dirtyAtMs: 0, lastPushAtMs: 0, upserted: {}, deleted: {} };
+  try {
+    const raw = localStorage.getItem(PORTAL_GUARD_STORAGE_KEY);
+    if (!raw) return empty;
+    const obj = JSON.parse(raw);
+    if (!obj || typeof obj !== 'object') return empty;
+    if (cleanDev && obj.deviceId && String(obj.deviceId).toUpperCase() !== cleanDev) {
+      return empty;
+    }
+    const now = Date.now();
+    const upserted = {};
+    Object.entries(obj.upserted || {}).forEach(([k, v]) => {
+      if (v && v.contact && Number.isFinite(v.updatedAtMs) && (now - v.updatedAtMs) < PORTAL_CONTACT_GUARD_TTL_MS) {
+        upserted[k] = v;
+      }
+    });
+    const deleted = {};
+    Object.entries(obj.deleted || {}).forEach(([k, ts]) => {
+      if (Number.isFinite(ts) && (now - ts) < PORTAL_CONTACT_GUARD_TTL_MS) {
+        deleted[k] = ts;
+      }
+    });
+    const res = {
+      deviceId: cleanDev || String(obj.deviceId || '').toUpperCase(),
+      dirty: !!obj.dirty,
+      dirtyAtMs: Number(obj.dirtyAtMs || 0),
+      lastPushAtMs: Number(obj.lastPushAtMs || 0),
+      upserted,
+      deleted
+    };
+    portalDirty = res.dirty;
+    return res;
+  } catch (_) {
+    return empty;
+  }
+}
+
+function savePortalGuard(guard) {
+  portalDirty = !!guard?.dirty;
+  try {
+    localStorage.setItem(PORTAL_GUARD_STORAGE_KEY, JSON.stringify(guard));
+  } catch (_) {}
+}
+
+function markPortalDirtyOnly() {
+  const guard = loadPortalGuard();
+  guard.dirty = true;
+  guard.dirtyAtMs = Date.now();
+  state.updatedAtMs = Date.now();
+  savePortalGuard(guard);
+}
+
+function recordPortalContactUpsert(contact) {
+  if (!contact) return;
+  const now = Date.now();
+  const guard = loadPortalGuard();
+  const keys = contactGuardKeys(contact);
+  keys.forEach(k => { delete guard.deleted[k]; });
+  Object.entries(guard.upserted).forEach(([uk, uv]) => {
+    const existingKeys = contactGuardKeys(uv?.contact);
+    if (existingKeys.some(ek => keys.includes(ek))) {
+      delete guard.upserted[uk];
+    }
+  });
+  const primaryKey = contact.id ? ('id:' + String(contact.id).trim()) : (normName(contact.zaloSearchName || contact.name) || ('c-' + now));
+  guard.upserted[primaryKey] = { contact: { ...contact }, updatedAtMs: now };
+  guard.dirty = true;
+  guard.dirtyAtMs = now;
+  state.updatedAtMs = now;
+  savePortalGuard(guard);
+}
+
+function recordPortalContactDelete(contactsList) {
+  const now = Date.now();
+  const guard = loadPortalGuard();
+  const delKeys = new Set();
+  (Array.isArray(contactsList) ? contactsList : [contactsList]).forEach(c => {
+    contactGuardKeys(c).forEach(k => delKeys.add(k));
+  });
+  delKeys.forEach(k => { guard.deleted[k] = now; });
+  Object.entries(guard.upserted).forEach(([uk, uv]) => {
+    const existingKeys = contactGuardKeys(uv?.contact);
+    if (existingKeys.some(ek => delKeys.has(ek))) {
+      delete guard.upserted[uk];
+    }
+  });
+  guard.dirty = true;
+  guard.dirtyAtMs = now;
+  state.updatedAtMs = now;
+  savePortalGuard(guard);
+}
+
+function isContactTombstonedByGuard(c, guard) {
+  if (!c || !guard || !guard.deleted) return false;
+  const keys = contactGuardKeys(c);
+  let maxDeletedTs = 0;
+  keys.forEach(k => {
+    const ts = Number(guard.deleted[k] || 0);
+    if (ts > maxDeletedTs) maxDeletedTs = ts;
+  });
+  if (!maxDeletedTs) return false;
+  const originTs = extractContactOriginTs(c);
+  if (originTs > maxDeletedTs + 2000) return false;
+  return true;
+}
+
+function reconcileContactsWithGuard(remoteContacts, guard) {
+  const list = (Array.isArray(remoteContacts) ? remoteContacts : []).filter(c => !isContactTombstonedByGuard(c, guard));
+  const upserts = Object.values(guard?.upserted || {}).sort((a, b) => (a.updatedAtMs || 0) - (b.updatedAtMs || 0));
+  const result = [...list];
+  upserts.forEach(entry => {
+    const uc = entry?.contact;
+    if (!uc || isContactTombstonedByGuard(uc, guard)) return;
+    const uKeys = contactGuardKeys(uc);
+    const idx = result.findIndex(rc => contactGuardKeys(rc).some(rk => uKeys.includes(rk)));
+    if (idx === -1) {
+      result.push(uc);
+    } else if (guard.dirty || ((entry.updatedAtMs || 0) > (guard.lastPushAtMs || 0) - 5000)) {
+      result[idx] = { ...result[idx], ...uc };
+    }
+  });
+  return result;
+}
+
+function schedulePortalAutoPush(reasonText = '', immediate = false) {
+  markPortalDirtyOnly();
+  const mode = document.getElementById('connMode')?.value;
+  if (mode !== 'cloud' || !resolveRemoteUrl('post')) return;
+  if (silentPushTimer) clearTimeout(silentPushTimer);
+  silentPushTimer = setTimeout(() => {
+    silentPushTimer = null;
+    pushToTablet(true, reasonText);
+  }, immediate ? 60 : 350);
+}
+
 async function pullFromTablet(silentPull = false) {
   const url = resolveRemoteUrl('get');
   if (!url) return showToast('Vui lòng nhập đầy đủ địa chỉ Cloud + Mã máy hoặc địa chỉ LAN!');
+  const guard = loadPortalGuard();
+  if (silentPull && (isPushingPortalNow || guard.dirty || isPortalEditingModalOpen())) {
+    return;
+  }
   try {
     const res = await fetch(url);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     if (data && data.config) {
+      const latestGuard = loadPortalGuard();
+      if (silentPull && (isPushingPortalNow || latestGuard.dirty || isPortalEditingModalOpen())) {
+        updateTelemetryUi(data);
+        renderRemoteCommandStatus(data, silentPull);
+        return;
+      }
       const mergedDismissed = mergeDismissedPhoneHelpMaps(
         loadLocalDismissedPhoneHelp(),
         state.dismissedPhoneHelpRequests,
         data.config.dismissedPhoneHelpRequests
       );
       saveLocalDismissedPhoneHelp(mergedDismissed);
+      const reconciledContacts = reconcileContactsWithGuard(
+        Array.isArray(data.config.contacts) ? data.config.contacts : [],
+        latestGuard
+      );
       state = {
         ...state,
         ...data.config,
-        contacts: Array.isArray(data.config.contacts) ? data.config.contacts : [],
+        contacts: reconciledContacts,
         youtubeTopics: Array.isArray(data.config.youtubeTopics) ? data.config.youtubeTopics : [],
         friendRequests: Array.isArray(data.config.friendRequests) ? data.config.friendRequests : [],
         declinedFriendRequestNames: Array.isArray(data.config.declinedFriendRequestNames) ? data.config.declinedFriendRequestNames : [],
@@ -785,8 +1000,10 @@ function mergeBeforeCloudPush(localWebState, remoteEnvelope) {
       key && !webReqKeys.has(key) && !webContactKeys.has(key) && !webDeclined.has(key);
   });
 
+  const guard = loadPortalGuard(localWebState.deviceId || getCurrentPortalDeviceId());
   const remoteHasNewerScan = !!(remoteCfg.lastCompletedCommandId && remoteCfg.lastCompletedCommandId !== localWebState.lastCompletedCommandId);
   const preservedRecentContacts = (remoteCfg.contacts || []).filter(c => {
+    if (isContactTombstonedByGuard(c, guard)) return false;
     const key = normName(c.zaloSearchName || c.name);
     if (!key || webContactKeys.has(key)) return false;
     if (c.syncSource === 'zalo_friend_request') {
@@ -821,7 +1038,7 @@ function mergeBeforeCloudPush(localWebState, remoteEnvelope) {
       missingAcknowledged: rc.notInZaloFriends ? (!!c.missingAcknowledged || !!rc.missingAcknowledged) : false
     };
   });
-  const mergedContacts = [...baseWebContacts, ...preservedRecentContacts];
+  const mergedContacts = reconcileContactsWithGuard([...baseWebContacts, ...preservedRecentContacts], guard);
   const mergedContactKeys = new Set(
     mergedContacts.flatMap(c => [normName(c.name), normName(c.zaloSearchName)]).filter(Boolean)
   );
@@ -878,14 +1095,25 @@ function mergeBeforeCloudPush(localWebState, remoteEnvelope) {
   };
 }
 
-async function pushToTablet() {
+async function pushToTablet(silentPush = false, actionLabel = '') {
+  if (isPushingPortalNow) {
+    portalRepushRequested = true;
+    if (!silentPush) showToast('Đang đồng bộ lên Cloud, sẽ tự đẩy tiếp ngay...');
+    return;
+  }
   handleDisplayNameBlur();
   state.showUnknownContacts = document.getElementById('chkUnknown').checked;
   state.allowElderlyAcceptFriendRequest = document.getElementById('chkAllowFriend').checked;
 
   const mode = document.getElementById('connMode').value;
   const url = resolveRemoteUrl('post');
-  if (!url) return showToast('Vui lòng nhập thông tin kết nối Cloud hoặc LAN ở thanh trên!');
+  if (!url) {
+    if (!silentPush) showToast('Vui lòng nhập thông tin kết nối Cloud hoặc LAN ở thanh trên!');
+    return;
+  }
+  const pushGuardSnapshot = loadPortalGuard();
+  const pushStartDirtyAt = pushGuardSnapshot.dirtyAtMs || 0;
+  isPushingPortalNow = true;
   try {
     if (mode === 'lan') {
       state.configVersion = (state.configVersion || 1) + 1;
@@ -917,10 +1145,31 @@ async function pushToTablet() {
       updateTelemetryUi({ telemetry: mergedTelemetry });
       renderAll();
     }
+    const afterGuard = loadPortalGuard();
+    afterGuard.lastPushAtMs = Date.now();
+    if ((afterGuard.dirtyAtMs || 0) <= pushStartDirtyAt) {
+      afterGuard.dirty = false;
+    }
+    savePortalGuard(afterGuard);
     onConnFieldChange();
-    showToast(`Đã đẩy cấu hình v${state.configVersion} xuống máy tính bảng thành công!`);
+    if (silentPush) {
+      const prefix = actionLabel ? `${actionLabel} — ` : '';
+      showToast(`${prefix}Đã tự đồng bộ Cloud (v${state.configVersion}).`);
+    } else {
+      showToast(`Đã đẩy cấu hình v${state.configVersion} xuống máy tính bảng thành công!`);
+    }
   } catch (e) {
-    showToast('Lỗi đồng bộ: ' + e.message);
+    if (silentPush) {
+      showToast('Đã lưu tạm trên Portal (lỗi đẩy Cloud: ' + e.message + ' — bấm UPDATE MÁY CÁC CỤ sau).', 'warn');
+    } else {
+      showToast('Lỗi đồng bộ: ' + e.message, 'warn');
+    }
+  } finally {
+    isPushingPortalNow = false;
+    if (portalRepushRequested) {
+      portalRepushRequested = false;
+      setTimeout(() => pushToTablet(true, actionLabel), 120);
+    }
   }
 }
 
@@ -986,8 +1235,15 @@ function handleContactZaloSearchInput() {
 }
 
 function toggleContactOnLauncher(id, checked) {
-  state.contacts = (state.contacts || []).map(c => c.id === id ? { ...c, showOnLauncher: checked } : c);
+  let updatedContact = null;
+  state.contacts = (state.contacts || []).map(c => {
+    if (c.id !== id) return c;
+    updatedContact = { ...c, showOnLauncher: checked };
+    return updatedContact;
+  });
+  if (updatedContact) recordPortalContactUpsert(updatedContact);
   renderZalo();
+  schedulePortalAutoPush(checked ? `Đã bật hiện "${updatedContact?.name || ''}"` : `Đã ẩn "${updatedContact?.name || ''}"`);
 }
 
 function toggleBatchCheck(id, checked) {
@@ -1006,31 +1262,44 @@ function selectAllBatch(selectAll) {
 
 function batchSetVisibility(show) {
   if (selectedBatchIds.size === 0) return showToast('Vui lòng tích chọn ít nhất 1 liên hệ!');
-  state.contacts = (state.contacts || []).map(c => selectedBatchIds.has(c.id) ? { ...c, showOnLauncher: show } : c);
+  state.contacts = (state.contacts || []).map(c => {
+    if (!selectedBatchIds.has(c.id)) return c;
+    const upd = { ...c, showOnLauncher: show };
+    recordPortalContactUpsert(upd);
+    return upd;
+  });
   renderZalo();
+  schedulePortalAutoPush(show ? 'Đã bật hiện hàng loạt' : 'Đã ẩn hàng loạt');
 }
 
 function batchSetGroup(groupKey) {
   if (selectedBatchIds.size === 0) return showToast('Vui lòng tích chọn ít nhất 1 liên hệ!');
-  state.contacts = (state.contacts || []).map(c => selectedBatchIds.has(c.id)
-    ? {
-        ...c,
-        contactGroup: groupKey,
-        isUnknown: groupKey !== 'family',
-        notInZaloFriends: groupKey === 'not_friend' ? true : (groupKey === 'family' ? false : c.notInZaloFriends),
-        missingAcknowledged: (groupKey === 'family' || groupKey === 'not_friend') ? true : c.missingAcknowledged
-      }
-    : c
-  );
+  state.contacts = (state.contacts || []).map(c => {
+    if (!selectedBatchIds.has(c.id)) return c;
+    const upd = {
+      ...c,
+      contactGroup: groupKey,
+      isUnknown: groupKey !== 'family',
+      notInZaloFriends: groupKey === 'not_friend' ? true : (groupKey === 'family' ? false : c.notInZaloFriends),
+      missingAcknowledged: (groupKey === 'family' || groupKey === 'not_friend') ? true : c.missingAcknowledged
+    };
+    recordPortalContactUpsert(upd);
+    return upd;
+  });
   renderZalo();
+  schedulePortalAutoPush('Đã đổi nhóm hàng loạt');
 }
 
 function batchDeleteSelected() {
   if (selectedBatchIds.size === 0) return showToast('Vui lòng tích chọn ít nhất 1 liên hệ cần xóa!');
   if (!confirm(`Xác nhận xóa ${selectedBatchIds.size} liên hệ đã chọn?`)) return;
+  const deletedTargets = (state.contacts || []).filter(c => selectedBatchIds.has(c.id));
+  recordPortalContactDelete(deletedTargets);
   state.contacts = (state.contacts || []).filter(c => !selectedBatchIds.has(c.id));
   selectedBatchIds.clear();
   renderZalo();
+  showToast(`Đã xóa ${deletedTargets.length} liên hệ đã chọn.`);
+  schedulePortalAutoPush(`Đã xóa ${deletedTargets.length} liên hệ`, true);
 }
 
 function setFriendRequestGroup(frId, grp) {
@@ -1055,8 +1324,10 @@ function approveFriendRequest(frId) {
         }
       : fr
   );
+  markPortalDirtyOnly();
   renderZalo();
-  showToast('Đã duyệt lời mời đẩy xuống cho cụ. Hãy bấm UPDATE MÁY CÁC CỤ để đồng bộ!');
+  showToast('Đã duyệt lời mời đẩy xuống cho cụ.');
+  schedulePortalAutoPush('Đã duyệt lời mời kết bạn', true);
 }
 
 function declineFriendRequest(frId) {
@@ -1069,8 +1340,10 @@ function declineFriendRequest(frId) {
     }
   }
   state.friendRequests = (state.friendRequests || []).filter(fr => fr.id !== frId);
+  markPortalDirtyOnly();
   renderZalo();
-  showToast('Đã từ chối / xóa lời mời kết bạn. Bấm UPDATE MÁY CÁC CỤ để đồng bộ!');
+  showToast('Đã từ chối / xóa lời mời kết bạn.');
+  schedulePortalAutoPush('Đã xóa lời mời kết bạn', true);
 }
 
 async function triggerRemoteFriendScan() {
@@ -1224,19 +1497,32 @@ function saveContact() {
   editingContactDraft.cropY = Number(document.getElementById('cCropY').value ?? 50);
   editingContactDraft.cropRotation = Number(document.getElementById('cRot').value ?? 0);
   editingContactDraft.showOnLauncher = document.getElementById('cShowOnLauncher').checked;
+  const phoneHelpInfo = editingContactDraft._phoneHelpDismissal;
+  const savedContact = { ...editingContactDraft };
+  delete savedContact._phoneHelpDismissal;
   if (editingContactId) {
-    state.contacts = state.contacts.map(c => c.id === editingContactId ? editingContactDraft : c);
+    state.contacts = state.contacts.map(c => c.id === editingContactId ? savedContact : c);
   } else {
-    state.contacts.push(editingContactDraft);
+    state.contacts.push(savedContact);
   }
+  if (phoneHelpInfo && phoneHelpInfo.reqKey) {
+    markPhoneHelpDismissed(phoneHelpInfo.reqKey, phoneHelpInfo.ts);
+  }
+  recordPortalContactUpsert(savedContact);
   closeContactEditor();
   renderZalo();
+  showToast(`Đã lưu liên hệ "${name}".`);
+  schedulePortalAutoPush(`Đã lưu "${name}"`, true);
 }
 
 function deleteContact(id) {
+  const target = (state.contacts || []).find(c => c.id === id);
+  recordPortalContactDelete([target || { id }]);
   state.contacts = state.contacts.filter(c => c.id !== id);
   selectedBatchIds.delete(id);
   renderZalo();
+  showToast(`Đã xóa liên hệ${target?.name ? ' "' + target.name + '"' : ''}.`);
+  schedulePortalAutoPush(`Đã xóa "${target?.name || 'liên hệ'}"`, true);
 }
 
 function startNewTopic() {
@@ -1508,8 +1794,6 @@ function createContactFromPhoneHelp(reqKey) {
   const req = (state.sentPhoneFriendRequests || []).find(r => normalizePhoneHelpKey(r.phone, r.displayName) === clean);
   if (!req) return;
   const displayName = (req.displayName && req.displayName.trim()) ? req.displayName.trim() : (req.phone || clean);
-  markPhoneHelpDismissed(clean, latestPhoneReqTs(req));
-  renderZalo();
 
   const used = new Set((state.contacts || []).map(c => c.cardColor));
   const pick = PALETTE.find(p => !used.has(p.bg)) || PALETTE[0];
@@ -1532,20 +1816,21 @@ function createContactFromPhoneHelp(reqKey) {
     cropX: 50,
     cropY: 50,
     cropRotation: 0,
-    syncSource: 'portal_phone_help'
+    syncSource: 'portal_phone_help',
+    _phoneHelpDismissal: { reqKey: clean, ts: latestPhoneReqTs(req) }
   };
   openContactEditor();
-  syncPhoneHelpDismissalSilently();
-  showToast(`Đã mở khung tạo Contact cho "${displayName}". Hãy chọn nhóm phân loại rồi bấm Lưu Contact và UPDATE MÁY CÁC CỤ!`);
+  showToast(`Đã mở khung tạo Contact cho "${displayName}". Chọn nhóm rồi bấm Lưu Contact để tự đồng bộ!`);
 }
 
 function dismissPhoneHelp(reqKey) {
   const clean = normalizePhoneHelpKey(reqKey);
   const req = (state.sentPhoneFriendRequests || []).find(r => normalizePhoneHelpKey(r.phone, r.displayName) === clean);
   markPhoneHelpDismissed(clean, latestPhoneReqTs(req));
+  markPortalDirtyOnly();
   renderZalo();
-  syncPhoneHelpDismissalSilently();
   showToast('Đã xóa thông báo kết bạn khỏi danh sách.');
+  schedulePortalAutoPush('Đã xóa mục nhờ kết bạn', true);
 }
 
 function renderMissingZaloContacts() {
@@ -1587,28 +1872,34 @@ function renderMissingZaloContacts() {
 
 function handleMissingContactAction(id, action) {
   if (action === 'delete') {
+    const target = (state.contacts || []).find(c => c.id === id);
+    recordPortalContactDelete([target || { id }]);
     state.contacts = (state.contacts || []).filter(c => c.id !== id);
     selectedBatchIds.delete(id);
     renderZalo();
-    showToast('Đã xóa liên hệ không còn trên Zalo. Bấm UPDATE MÁY CÁC CỤ để đồng bộ!');
+    showToast('Đã xóa liên hệ không còn trên Zalo.');
+    schedulePortalAutoPush(`Đã xóa "${target?.name || 'liên hệ'}"`, true);
     return;
   }
+  let updated = null;
   state.contacts = (state.contacts || []).map(c => {
     if (c.id !== id) return c;
     if (action === 'hide') {
-      return { ...c, showOnLauncher: false, notInZaloFriends: true, missingAcknowledged: true };
+      updated = { ...c, showOnLauncher: false, notInZaloFriends: true, missingAcknowledged: true };
+    } else if (action === 'unknown') {
+      updated = { ...c, contactGroup: 'unknown', isUnknown: true, notInZaloFriends: true, missingAcknowledged: true };
+    } else if (action === 'other') {
+      updated = { ...c, contactGroup: 'other', isUnknown: false, notInZaloFriends: true, missingAcknowledged: true };
+    } else {
+      // 'keep': keep inside the "Chưa kết bạn" group with clear visual distinction
+      updated = { ...c, contactGroup: 'not_friend', isUnknown: true, showOnLauncher: true, notInZaloFriends: true, missingAcknowledged: true };
     }
-    if (action === 'unknown') {
-      return { ...c, contactGroup: 'unknown', isUnknown: true, notInZaloFriends: true, missingAcknowledged: true };
-    }
-    if (action === 'other') {
-      return { ...c, contactGroup: 'other', isUnknown: false, notInZaloFriends: true, missingAcknowledged: true };
-    }
-    // 'keep': keep inside the "Chưa kết bạn" group with clear visual distinction
-    return { ...c, contactGroup: 'not_friend', isUnknown: true, showOnLauncher: true, notInZaloFriends: true, missingAcknowledged: true };
+    return updated;
   });
+  if (updated) recordPortalContactUpsert(updated);
   renderZalo();
-  showToast('Đã cập nhật xử lý liên hệ. Bấm UPDATE MÁY CÁC CỤ để đẩy xuống máy cụ!');
+  showToast('Đã cập nhật xử lý liên hệ.');
+  schedulePortalAutoPush('Cập nhật liên hệ thiếu bạn bè', true);
 }
 
 function renderZalo() {
@@ -1750,16 +2041,47 @@ async function clearRemoteLogs() {
   }
 }
 
+function renderNoticeHistory() {
+  const listEl = document.getElementById('noticeHistoryList');
+  if (!listEl) return;
+  listEl.innerHTML = noticeHistory.map((item, idx) => {
+    const isLatest = idx === 0;
+    const textCol = isLatest
+      ? (item.tone === 'warn' ? '#b45309' : '#0369a1')
+      : '#475569';
+    const topBorder = idx > 0 ? 'border-top:1px dashed #e2e8f0;padding-top:4px;' : '';
+    return `<div style="font-size:12px;font-weight:${isLatest ? '700' : '600'};color:${textCol};line-height:1.35;${topBorder}">
+      <span style="color:#64748b;font-weight:700;font-variant-numeric:tabular-nums;margin-right:4px;">[${escHtml(item.time)}]</span>${escHtml(item.text)}
+    </div>`;
+  }).join('');
+}
+
+function pushNoticeHistory(msg, tone = 'info', customTime = '') {
+  const text = String(msg || '').trim();
+  if (!text) return;
+  const nowStr = customTime || formatNowTime();
+  if (noticeHistory.length > 0 && noticeHistory[0].text === text) {
+    noticeHistory[0].time = nowStr;
+    noticeHistory[0].tone = tone;
+  } else {
+    noticeHistory.unshift({ time: nowStr, text, tone });
+    if (noticeHistory.length > 3) noticeHistory.length = 3;
+  }
+  renderNoticeHistory();
+  const bar = document.getElementById('toastBar');
+  if (bar) bar.textContent = `[${nowStr}] ${text}`;
+}
+
 let toastTimer = null;
-function showToast(msg) {
-  const el = document.getElementById('toastBar');
-  if (!el) return;
-  el.textContent = msg;
-  el.style.color = '#0369a1';
+function showToast(msg, tone = 'info') {
+  pushNoticeHistory(msg, tone);
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
-    el.style.color = '#334155';
-  }, 4000);
+    if (noticeHistory.length > 0 && noticeHistory[0].tone === 'info') {
+      noticeHistory[0].tone = 'neutral';
+      renderNoticeHistory();
+    }
+  }, 4500);
 }
 
 async function triggerRemoteContactScan(scanKind) {
@@ -1803,12 +2125,12 @@ async function triggerRemoteContactScan(scanKind) {
   }
 }
 
+renderNoticeHistory();
 initPinGate();
 setInterval(() => {
   const portalVisible = !document.getElementById('portalApp').classList.contains('hidden');
-  const editingContactOpen = !document.getElementById('contactEditor').classList.contains('hidden');
-  const editingTopicOpen = !document.getElementById('topicEditor').classList.contains('hidden');
-  if (portalVisible && !editingContactOpen && !editingTopicOpen && document.getElementById('connMode').value === 'cloud') {
+  const guard = loadPortalGuard();
+  if (portalVisible && !isPortalEditingModalOpen() && !isPushingPortalNow && !guard.dirty && document.getElementById('connMode').value === 'cloud') {
     if (resolveRemoteUrl('get')) pullFromTablet(true);
   }
 }, 20000);
