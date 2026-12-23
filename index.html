@@ -78,7 +78,7 @@
   <div class="shell hidden" id="portalApp">
     <div class="header">
       <div>
-        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v2.1.1</span></h1>
+        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v2.2.0</span></h1>
         <p>Đồng bộ 2 chiều qua Cloud/LAN — chỉnh sửa từ xa mà cụ không cần thao tác.</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
@@ -335,7 +335,7 @@
             <h3>Chỉnh sửa / Thêm Chủ đề YouTube</h3>
             <div class="grid-2">
               <div><label style="font-size:12px;font-weight:700;">Từ khóa tìm kiếm YouTube</label><input id="tKeywords" class="field" oninput="handleTopicKeywordsInput()" /></div>
-              <div><label style="font-size:12px;font-weight:700;">Tên chủ đề hiển thị</label><input id="tTitle" class="field" oninput="topicTitleTouched=true" /></div>
+              <div><label style="font-size:12px;font-weight:700;">Tên chủ đề hiển thị</label><input id="tTitle" class="field" oninput="handleTopicTitleInput()" /></div>
             </div>
             <div style="margin-top:10px;">
               <label style="font-size:12px;font-weight:700;">Màu nút</label>
@@ -1591,7 +1591,9 @@ function resetContactColors() {
 
 function resetTopicColors() {
   state.youtubeTopics = state.youtubeTopics.map((t, i) => ({ ...t, color: PALETTE[i % PALETTE.length].bg, textColor: PALETTE[i % PALETTE.length].text }));
+  state.updatedAtMs = Date.now();
   renderYouTube();
+  schedulePortalAutoPush('Đã đổi lại màu các chủ đề YouTube', true);
 }
 
 function startNewContact() {
@@ -1917,7 +1919,9 @@ function editTopic(id) {
   const found = state.youtubeTopics.find(t => t.id === id);
   if (!found) return;
   editingTopicId = id;
-  topicTitleTouched = true;
+  const normT = String(found.title || '').trim().toLowerCase();
+  const normK = String(found.keywords || '').trim().toLowerCase();
+  topicTitleTouched = Boolean(normT && normK && normT !== normK);
   editingTopicDraft = { ...found };
   openTopicEditor();
 }
@@ -1926,6 +1930,12 @@ function handleTopicKeywordsInput() {
   if (!topicTitleTouched) {
     document.getElementById('tTitle').value = document.getElementById('tKeywords').value;
   }
+}
+
+function handleTopicTitleInput() {
+  const t = document.getElementById('tTitle').value.trim();
+  const k = document.getElementById('tKeywords').value.trim();
+  topicTitleTouched = Boolean(t && t.toLowerCase() !== k.toLowerCase());
 }
 
 function openTopicEditor() {
@@ -1953,14 +1963,21 @@ function saveTopic() {
   } else {
     state.youtubeTopics.push(editingTopicDraft);
   }
+  state.updatedAtMs = Date.now();
   closeTopicEditor();
   renderYouTube();
+  showToast(`Đã lưu chủ đề "${title}".`);
+  schedulePortalAutoPush(`Đã lưu chủ đề "${title}"`, true);
 }
 
 function deleteTopic(id) {
   if (state.youtubeTopics.length <= 1) return;
+  const target = (state.youtubeTopics || []).find(t => t.id === id);
   state.youtubeTopics = state.youtubeTopics.filter(t => t.id !== id);
+  state.updatedAtMs = Date.now();
   renderYouTube();
+  showToast(`Đã xóa chủ đề${target?.title ? ' "' + target.title + '"' : ''}.`);
+  schedulePortalAutoPush(`Đã xóa chủ đề "${target?.title || 'YouTube'}"`, true);
 }
 
 function renderPalette(containerId, currentHex, onPick) {
