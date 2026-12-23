@@ -78,7 +78,7 @@
   <div class="shell hidden" id="portalApp">
     <div class="header">
       <div>
-        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v2.0</span></h1>
+        <h1>CÀI ĐẶT TỪ XA "GIAO DIỆN CÁC CỤ" <span class="badge badge-info" style="vertical-align:middle;">Portal v2.1.0</span></h1>
         <p>Đồng bộ 2 chiều qua Cloud/LAN — chỉnh sửa từ xa mà cụ không cần thao tác.</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
@@ -759,6 +759,12 @@ function toggleSnapshotRawJson() {
   pre.classList.toggle('hidden');
 }
 
+let snapshotPageOverride = '';
+function setSnapshotPageOverride(pageKey) {
+  snapshotPageOverride = pageKey || '';
+  renderScreenSnapshotPreview(latestTelemetry?.screenSnapshot || null);
+}
+
 function renderScreenSnapshotPreview(snap) {
   const box = document.getElementById('screenSnapshotPreview');
   const pre = document.getElementById('screenSnapshotJsonPre');
@@ -776,41 +782,121 @@ function renderScreenSnapshotPreview(snap) {
     ? '<span class="badge badge-warn">📞 Đang trong phiên gọi Video</span>'
     : '<span class="badge badge-info">✓ Đang rảnh</span>';
 
+  const actualSid = String(snap.screenId || 'HOME').toUpperCase();
+  const sid = snapshotPageOverride || actualSid;
+  const pageButtons = [
+    ['', 'Theo máy hiện tại'],
+    ['HOME', 'Trang chủ'],
+    ['ZALO', 'Zalo'],
+    ['YOUTUBE', 'YouTube'],
+    ['ZALO_INCOMING', 'Cuộc gọi đến']
+  ].map(([k, lbl]) => {
+    const active = snapshotPageOverride === k;
+    return `<button type="button" class="btn ${active ? 'btn-blue' : 'btn-gray'}" style="padding:4px 8px;font-size:11px;" onclick="setSnapshotPageOverride('${k}')">${lbl}</button>`;
+  }).join('');
+
   let visualInner = '';
-  const sid = String(snap.screenId || 'HOME').toUpperCase();
+  const statusStrip = `
+    <div style="background:#0f172a;color:#fff;font-size:11px;font-weight:700;padding:6px 10px;border-radius:8px 8px 0 0;display:flex;justify-content:space-between;align-items:center;">
+      <span>${escHtml(snap.deviceDisplayName || state.deviceDisplayName || 'Giao diện Các cụ')}</span>
+      <span>🔋 ${snap.batteryLevel ?? '—'}%${snap.isCharging ? '⚡' : ''}</span>
+    </div>`;
+
   if (sid === 'HOME') {
     visualInner = `
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:360px;margin-top:8px;">
-        <div style="background:#0052CC;color:#fff;font-weight:800;border-radius:10px;padding:14px;text-align:center;">ZALO</div>
-        <div style="background:#C81E1E;color:#fff;font-weight:800;border-radius:10px;padding:14px;text-align:center;">YOUTUBE</div>
-        <div style="background:#0D6E3D;color:#fff;font-weight:800;border-radius:10px;padding:14px;text-align:center;">CAMERA</div>
-        <div style="background:#f8fafc;border:1px solid #94a3b8;color:#0f172a;border-radius:10px;padding:8px;font-size:11px;line-height:1.35;">
-          <div style="font-weight:800;">Thời tiết ${escHtml(snap.weatherLocation || '')}</div>
-          <div>${escHtml(snap.weatherSlot1 || '—')}</div>
-          <div>${escHtml(snap.weatherSlot2 || '—')}</div>
+      <div style="max-width:390px;margin-top:8px;border:2px solid #334155;border-radius:10px;overflow:hidden;background:#f1f5f9;">
+        ${statusStrip}
+        <div style="position:relative;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px;">
+          <div style="background:#0052CC;color:#fff;font-weight:800;border-radius:10px;padding:16px 8px;text-align:center;">ZALO${snap.missedCallerName ? `<div style="font-size:10px;background:#dc2626;border-radius:6px;padding:2px 4px;margin-top:4px;">Nhỡ: ${escHtml(snap.missedCallerName)}</div>` : ''}</div>
+          <div style="background:#C81E1E;color:#fff;font-weight:800;border-radius:10px;padding:16px 8px;text-align:center;">YOUTUBE</div>
+          <div style="background:#0D6E3D;color:#fff;font-weight:800;border-radius:10px;padding:16px 8px;text-align:center;">CAMERA</div>
+          <div style="background:#fff;border:1px solid #94a3b8;color:#0f172a;border-radius:10px;padding:8px;font-size:11px;line-height:1.35;">
+            <div style="font-weight:800;">Thời tiết ${escHtml(snap.weatherLocation || '')}</div>
+            <div>${escHtml(snap.weatherSlot1 || '—')}</div>
+            <div>${escHtml(snap.weatherSlot2 || '—')}</div>
+          </div>
+          <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:99px;background:#cbd5e1;color:#334155;font-size:12px;font-weight:900;display:flex;align-items:center;justify-content:center;">✦</div>
+        </div>
+      </div>`;
+  } else if (sid === 'ZALO_INCOMING') {
+    visualInner = `
+      <div style="max-width:390px;margin-top:8px;border:2px solid #059669;border-radius:10px;overflow:hidden;background:#0f172a;color:#fff;">
+        ${statusStrip}
+        <div style="padding:16px;text-align:center;">
+          <div style="font-size:11px;color:#6ee7b7;font-weight:800;">CUỘC GỌI VIDEO ĐẾN...</div>
+          <div style="font-size:18px;font-weight:900;margin:6px 0 12px;">${escHtml((snap.incomingCallerName || 'NGƯỜI THÂN').toUpperCase())}</div>
+          <div style="background:#059669;border:2px solid #6ee7b7;border-radius:10px;padding:10px;font-weight:800;margin-bottom:8px;">MỞ ZALO ĐỂ NGHE</div>
+          <div style="background:#334155;border:1px solid #94a3b8;border-radius:8px;padding:7px;font-size:12px;font-weight:700;">ĐÓNG THÔNG BÁO</div>
         </div>
       </div>`;
   } else if (sid === 'ZALO' || sid === 'ZALO_ADD_FRIEND') {
-    const names = Array.isArray(snap.visibleFamilyNames) ? snap.visibleFamilyNames : [];
-    const cols = Number(snap.zaloColumns || 2);
-    const tiles = names.slice(0, 6).map(n =>
-      `<div style="background:#0F4C81;color:#fff;font-weight:700;font-size:11px;border-radius:8px;padding:8px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(n)}</div>`
-    ).join('') || '<div style="font-size:11px;color:#64748b;">(Chưa có thẻ người thân đang hiện)</div>';
+    const rawPreviews = Array.isArray(snap.zaloCardPreviews) && snap.zaloCardPreviews.length > 0
+      ? snap.zaloCardPreviews.map(s => {
+          const [n, g, vis, nf] = String(s).split('|');
+          return { name: n, group: g || 'family', visible: vis !== '0', notFriend: nf === '1' };
+        })
+      : (Array.isArray(snap.visibleFamilyNames) ? snap.visibleFamilyNames.map(n => ({ name: n, group: 'family', visible: true, notFriend: false })) : []);
+    const cols = Number(snap.zaloColumns || state.zaloColumns || 2);
+    const renderCards = (items, bg) => items.slice(0, 6).map(it =>
+      `<div style="background:${bg};color:#fff;font-weight:700;font-size:11px;border-radius:8px;padding:8px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(it.name)}</div>`
+    ).join('');
+    const fam = rawPreviews.filter(i => i.group === 'family' && i.visible && !i.notFriend);
+    const nf = rawPreviews.filter(i => i.notFriend || i.group === 'not_friend');
+    const pendingOut = Array.isArray(snap.pendingOutgoingNames) ? snap.pendingOutgoingNames : [];
     visualInner = `
-      <div style="margin-top:8px;max-width:360px;">
-        <div style="font-size:11px;font-weight:700;color:#334155;margin-bottom:4px;">Danh bạ Zalo (${cols} cột${snap.pendingIncomingRequestsCount ? ` · ${snap.pendingIncomingRequestsCount} lời mời chờ` : ''}):</div>
-        <div style="display:grid;grid-template-columns:repeat(${cols === 3 ? 3 : 2},1fr);gap:6px;">${tiles}</div>
+      <div style="max-width:390px;margin-top:8px;border:2px solid #334155;border-radius:10px;overflow:hidden;background:#f8fafc;">
+        ${statusStrip}
+        <div style="padding:10px;">
+          <div style="font-size:11px;font-weight:800;color:#0f172a;margin-bottom:4px;">NGƯỜI THÂN QUEN (${fam.length}) · ${cols} cột${snap.pendingIncomingRequestsCount ? ` · ${snap.pendingIncomingRequestsCount} lời mời đến` : ''}</div>
+          <div style="display:grid;grid-template-columns:repeat(${cols === 3 ? 3 : 2},1fr);gap:6px;">
+            ${renderCards(fam, '#0F4C81') || '<div style="font-size:11px;color:#64748b;">(Chưa có thẻ người thân đang hiện)</div>'}
+          </div>
+          ${pendingOut.length ? `<div style="font-size:11px;font-weight:800;color:#0369a1;margin:8px 0 4px;">ĐANG CHỜ CHẤP NHẬN (${pendingOut.length})</div><div style="font-size:11px;color:#0c4a6e;">${pendingOut.map(escHtml).join(' · ')}</div>` : ''}
+          ${nf.length ? `<div style="font-size:11px;font-weight:800;color:#c2410c;margin:8px 0 4px;">CHƯA KẾT BẠN (${nf.length})</div><div style="display:grid;grid-template-columns:repeat(${cols === 3 ? 3 : 2},1fr);gap:6px;">${renderCards(nf, '#9A3412')}</div>` : ''}
+        </div>
+      </div>`;
+  } else if (sid === 'YOUTUBE' || sid === 'YOUTUBE_LIST' || sid === 'YOUTUBE_PLAYER') {
+    const topics = Array.isArray(snap.youtubeTopics) && snap.youtubeTopics.length > 0
+      ? snap.youtubeTopics
+      : (state.youtubeTopics || []).map(t => t.title);
+    const topicTiles = topics.slice(0, 6).map((t, idx) => {
+      const col = PALETTE[idx % PALETTE.length];
+      return `<div style="background:${col.bg};color:${col.text};font-weight:800;font-size:11px;border-radius:8px;padding:10px 6px;text-align:center;">${escHtml(t)}</div>`;
+    }).join('') || '<div style="font-size:11px;color:#64748b;">(Chưa có chủ đề YouTube)</div>';
+    visualInner = `
+      <div style="max-width:390px;margin-top:8px;border:2px solid #334155;border-radius:10px;overflow:hidden;background:#f8fafc;">
+        ${statusStrip}
+        <div style="padding:10px;">
+          ${sid === 'YOUTUBE_PLAYER'
+            ? `<div style="background:#000;color:#fff;border-radius:8px;padding:24px 10px;text-align:center;font-weight:800;font-size:12px;">▶ ĐANG PHÁT: ${escHtml(snap.activeVideoTitle || 'Video YouTube')}</div>
+               <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px;font-size:10px;font-weight:800;text-align:center;">
+                 <div style="background:#334155;color:#fff;padding:6px;border-radius:6px;">Về</div>
+                 <div style="background:#d97706;color:#fff;padding:6px;border-radius:6px;">Dừng</div>
+                 <div style="background:#0f766e;color:#fff;padding:6px;border-radius:6px;">CC</div>
+                 <div style="background:#0369a1;color:#fff;padding:6px;border-radius:6px;">Xoay</div>
+               </div>`
+            : `<div style="background:#0052CC;color:#fff;border-radius:8px;padding:8px;text-align:center;font-weight:800;font-size:12px;margin-bottom:8px;">🎤 BẤM ĐỂ NÓI TÌM KIẾM</div>
+               <div style="font-size:11px;font-weight:800;color:#0f172a;margin-bottom:4px;">${escHtml(sid === 'YOUTUBE_LIST' && snap.youtubeListHeading ? snap.youtubeListHeading : 'CHỦ ĐỀ YOUTUBE')}</div>
+               <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">${topicTiles}</div>`}
+        </div>
       </div>`;
   } else {
-    visualInner = `<div style="margin-top:8px;max-width:360px;background:#0f172a;color:#fff;border-radius:10px;padding:12px;font-weight:700;text-align:center;">Đang mở: ${escHtml(snap.screenTitle || sid)}</div>`;
+    visualInner = `
+      <div style="max-width:390px;margin-top:8px;border:2px solid #334155;border-radius:10px;overflow:hidden;background:#0f172a;color:#fff;">
+        ${statusStrip}
+        <div style="padding:18px;font-weight:700;text-align:center;">Đang mở: ${escHtml(snap.screenTitle || sid)}</div>
+      </div>`;
   }
 
   box.innerHTML = `
     <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px;">
-      <span class="badge badge-info">📱 ${escHtml(snap.screenTitle || snap.screenId)} (${escHtml(snap.orientation || 'PORTRAIT')})</span>
+      <span class="badge badge-info">📱 Hiện tại trên máy: ${escHtml(snap.screenTitle || snap.screenId)} (${escHtml(snap.orientation || 'PORTRAIT')})</span>
       ${battBadge}
       ${callBadge}
       <span style="font-size:11px;color:#64748b;font-weight:700;">Cập nhật: ${escHtml(snap.capturedAt || '—')} · Cỡ mức ${snap.sizeLevel || 3}</span>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:6px;">
+      <span style="font-size:11px;font-weight:700;color:#475569;">Xem thử trang:</span>${pageButtons}
     </div>
     ${snap.notFriendCount ? `<div style="font-size:12px;color:#c2410c;font-weight:700;margin-bottom:4px;">⚠️ Đang có ${snap.notFriendCount} liên hệ thuộc nhóm Chưa kết bạn chờ xử lý.</div>` : ''}
     ${visualInner}
